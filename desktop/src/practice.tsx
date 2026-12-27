@@ -27,7 +27,14 @@ type CaseDetail = Case & {
   code: string
   probes?: string[]
   answer?: { cause: string; evidence: string; next_test: string }
-  solution?: { code: string; cause: string; before: Rate; after: Rate; fixed: Rate }
+  solution?: {
+    code: string
+    cause: string
+    alternative: { claim: string; reason: string }
+    before: Rate
+    after: Rate
+    fixed: Rate
+  }
   test?: { output: string; exit_code: number; index: number }
   reflection?: string
 }
@@ -252,6 +259,9 @@ export function Practice({ shell }: { shell: Shell }) {
               <h3>Verified fix</h3>
               <pre>{view.solution.code}</pre>
               <Rates data={view.solution} />
+              <h3>Another possible explanation</h3>
+              <p>“{view.solution.alternative.claim}”</p>
+              <p>{view.solution.alternative.reason}</p>
             </div>
           )}
           {view.step === "reflect" && (

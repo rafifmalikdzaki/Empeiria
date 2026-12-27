@@ -24,7 +24,7 @@ FILES = {
     "ledger": ["journal", "labels", "library", "batches"],
     "diagnose": ["examples", "replay"],
     "improve": ["checks", "gate", "trials"],
-    "teach": ["exercises"],
+    "teach": ["alternatives", "exercises"],
     "adapters": ["notes", "provider", "streams"],
 }
 

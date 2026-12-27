@@ -175,3 +175,28 @@ class Exercises(PrivateHome):
             journal.add("replays", first["fault_id"], dict(first, supported=False))
             with self.assertRaises(ValueError):
                 exercises.open_case(reviews[0]["id"], "me")
+
+    def test_alternative_diagnosis_only_shown_after_a_real_probe(self):
+        for name, case in CASES.items():
+            with self.subTest(name=name):
+                key = self.case(name)["fault_id"]
+                view = exercises.open_case(key, "me")
+                prediction = exercises.submit(
+                    key, "me", "a cause", "a symptom", "try a boundary"
+                )
+                with patch(
+                    "diagnose.replay.execute",
+                    return_value={
+                        "exit_code": 1,
+                        "process_exit": 0,
+                        "output": "unexpected result",
+                    },
+                ):
+                    outcome = exercises.probe(key, "me", 0)
+                alternative = outcome["solution"]["alternative"]
+                self.assertTrue(alternative["claim"].strip())
+                self.assertTrue(alternative["reason"].strip())
+                self.assertNotEqual(alternative["claim"], case.cause)
+                for text in alternative.values():
+                    self.assertNotIn(text, json.dumps(view))
+                    self.assertNotIn(text, json.dumps(prediction))

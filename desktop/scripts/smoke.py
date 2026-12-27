@@ -198,13 +198,20 @@ def check(driver, args, ledger):
         driver.click(".case-row")
         driver.visible("Make a prediction")
         assert not driver.js("return document.body.innerText.includes('Verified fix')")
+        assert not driver.js(
+            "return document.body.innerText.includes('Another possible explanation')"
+        )
         for field in ("cause", "evidence", "next_test"):
             driver.fill(f"textarea[name={field}]", "Synthetic workflow test " + field)
         driver.button("Submit diagnosis")
         driver.visible("Choose a probe")
         assert not driver.js("return document.body.innerText.includes('Verified fix')")
+        assert not driver.js(
+            "return document.body.innerText.includes('Another possible explanation')"
+        )
         driver.button("Run test")
         driver.visible("Verified fix", timeout=35)
+        driver.visible("Another possible explanation")
         driver.fill("textarea[name=reflection]", "Synthetic test reflection")
         driver.button("Save reflection")
         driver.visible("Reflection saved")

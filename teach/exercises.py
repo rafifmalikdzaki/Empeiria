@@ -7,6 +7,8 @@ from diagnose.examples import CASES
 from faultbook import runs
 from ledger import journal, labels, library
 
+from .alternatives import alternative
+
 
 def _verified(data, fault, case):
     """Require a complete matched trace, including the passing controls."""
@@ -185,6 +187,7 @@ def open_case(key, who):
             test=state["test"],
             solution={
                 "cause": case.cause,
+                "alternative": alternative(data["case"]),
                 "code": case.working,
                 "before": data["before"],
                 "after": data["after"],
