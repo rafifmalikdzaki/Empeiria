@@ -70,3 +70,33 @@ class LinuxRelease(unittest.TestCase):
             ):
                 release.verify(binary, Path("app.deb"), [private])
             self.assertNotIn("test-account", str(raised.exception))
+
+    def test_installed_sandbox_action_and_dependency_notices_match_the_release(self):
+        expected = {"usr/share/doc/empeiria/notice.txt": b"notice"}
+        launcher = b"[Desktop Entry]\nActions=Sandbox;\n\n[Desktop Action Sandbox]\nExec=empeiria --sandbox\n"
+
+        def check(contents, entry=launcher, mode=0o644):
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w") as out:
+                for name, data in (
+                    ("usr/share/applications/Empeiria.desktop", entry),
+                    ("usr/share/doc/empeiria/notice.txt", contents),
+                ):
+                    if not data:
+                        continue
+                    info = tarfile.TarInfo(name)
+                    info.mode = mode
+                    info.size = len(data)
+                    out.addfile(info, io.BytesIO(data))
+            with tarfile.open(fileobj=io.BytesIO(buf.getvalue()), mode="r:") as archive:
+                release.verify_desktop(archive, expected)
+
+        check(b"notice")
+        with self.assertRaises(ValueError):
+            check(b"wrong")
+        with self.assertRaises(ValueError):
+            check(None)
+        with self.assertRaises(ValueError):
+            check(b"notice", launcher.replace(b"--sandbox", b"--other"))
+        with self.assertRaises(ValueError):
+            check(b"notice", mode=0o600)

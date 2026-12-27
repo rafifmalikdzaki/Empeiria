@@ -43,6 +43,12 @@
     ],
     "linux": {
       "deb": {
+        "desktopTemplate": "Empeiria.desktop.hbs",
+        "files": {
+          "/usr/share/doc/empeiria/THIRD_PARTY_LICENSES.md": "../dist/THIRD_PARTY_LICENSES.md",
+          "/usr/share/doc/empeiria/Prompt-Kit-LICENSE.txt": "../src/components/prompt-kit/LICENSE",
+          "/usr/share/doc/empeiria/Public-Sans-OFL.txt": "../src/fonts/OFL.txt"
+        },
         "depends": [
           "python3 (>= 3.9)"
         ]

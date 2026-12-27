@@ -36,7 +36,30 @@ def environment(repo, env):
     return result, [os.fsencode(key) for key, _ in roots]
 
 
-def verify(binary, package, paths):
+def verify_desktop(archive, notices):
+    """Verify the sandbox launcher and license notices an installed user will see."""
+
+    def read(name):
+        matches = [m for m in archive if m.name.removeprefix("./") == name]
+        if len(matches) != 1 or not matches[0].isfile() or not matches[0].mode & 4:
+            raise ValueError("missing, duplicate or unreadable desktop file")
+        return archive.extractfile(matches[0]).read()
+
+    launcher = read("usr/share/applications/Empeiria.desktop").splitlines()
+    if (
+        b"Actions=Sandbox;" not in launcher
+        or b"[Desktop Action Sandbox]" not in launcher
+        or b"Exec=empeiria --sandbox"
+        not in launcher[launcher.index(b"[Desktop Action Sandbox]") + 1 :]
+    ):
+        raise ValueError("missing sandbox desktop action")
+    if len(notices) == 0 or any(
+        not data or read(path) != data for path, data in notices.items()
+    ):
+        raise ValueError("missing or incorrect dependency notices")
+
+
+def verify(binary, package, paths, *, notices=None):
     """Inspect our build output in memory. Never extract an archive into the checkout."""
 
     def check(data):
@@ -57,6 +80,8 @@ def verify(binary, package, paths):
                 if len(matches) != 1 or not matches[0].isfile():
                     raise ValueError("missing or duplicate package member")
                 if name == "data":
+                    if notices is not None:
+                        verify_desktop(archive, notices)
                     # The bundler stamps the distribution type into its executable.
                     expected = binary.replace(
                         b"BUNDLE_TYPE_VAR_UNK", b"BUNDLE_TYPE_VAR_DEB"
@@ -99,7 +124,18 @@ def main():
     )
     if len(bundles) != 1:
         raise ValueError("expected one Debian bundle for this version")
-    verify((target / "empeiria").read_bytes(), bundles[0], paths)
+    notices = {
+        "usr/share/doc/empeiria/THIRD_PARTY_LICENSES.md": (
+            desktop / "dist/THIRD_PARTY_LICENSES.md"
+        ).read_bytes(),
+        "usr/share/doc/empeiria/Prompt-Kit-LICENSE.txt": (
+            desktop / "src/components/prompt-kit/LICENSE"
+        ).read_bytes(),
+        "usr/share/doc/empeiria/Public-Sans-OFL.txt": (
+            desktop / "src/fonts/OFL.txt"
+        ).read_bytes(),
+    }
+    verify((target / "empeiria").read_bytes(), bundles[0], paths, notices=notices)
     print("Verified standalone executable and", bundles[0].name)
 
 

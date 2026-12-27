@@ -13,7 +13,7 @@ An example always has an **Example** marker. The header of an actual recording g
 
 ## Start with the sandbox
 
-Launch `empeiria --sandbox` or choose **Sandbox**. Run the deliberately incorrect report, compare the example fix with **Changes**, and follow each result to its recorded event. The [sandbox guide](sandbox.md) covers the CodeMirror editor, CLI, scratchpad, private history and pinned Docker image. The app loads the editor when you first open the workspace. A direct launch leaves the personal session list unopened until you navigate to it.
+Launch `empeiria --sandbox` or choose **Sandbox**. The Debian package also includes an **Open Sandbox** action for desktop menus that support it. Run the deliberately incorrect report, compare the example fix with **Changes**, and follow each result to its recorded event. The [sandbox guide](sandbox.md) covers the CodeMirror editor, CLI, scratchpad, private history and pinned Docker image. The app loads the editor when you first open the workspace. A direct launch leaves the personal session list unopened until you navigate to it.
 
 **Studies** shows the progress of the local transfer evaluation. Once the completion record reconciles, switch between the held-out worker, either development worker and all workers. The top comparison shows full ledger against reported only. The four intervals below use the unchanged policy as the reference. **Resources** shows observed use and invalid responses. The desktop reads aggregate results without opening individual transfer attempts.
 
@@ -27,7 +27,7 @@ npm ci --no-audit --no-fund --ignore-scripts
 npm run tauri -- dev
 ```
 
-For a production build from that directory, use the release script. It needs cached npm and Cargo dependencies and GNU `ar`. It runs the Tauri build offline, [remaps Rust source paths](https://doc.rust-lang.org/rustc/command-line-arguments.html#--remap-path-prefix-remap-source-paths-in-output) and checks the executable and decompressed Debian members for local build paths. It also compares the packed binary with the standalone build after accounting for Tauri’s bundle marker. The script exits nonzero on a failed check. Do not distribute outputs from a failed build.
+For a production build from that directory, use the release script. It needs cached npm and Cargo dependencies and GNU `ar`. It runs the Tauri build offline, [remaps Rust source paths](https://doc.rust-lang.org/rustc/command-line-arguments.html#--remap-path-prefix-remap-source-paths-in-output) and checks the executable and decompressed Debian members for local build paths. It also checks the **Open Sandbox** action, compares three installed notices with their originals and compares the packed binary with the standalone build after accounting for Tauri’s bundle marker. The script exits nonzero on a failed check. Do not distribute outputs from a failed build.
 
 ```sh
 python3 -B scripts/release.py
@@ -66,4 +66,4 @@ xvfb-run -a -s "-screen 0 1420x916x24" dbus-run-session -- \
 
 This uses a fresh temporary home. Add `--start-in-sandbox` to test the application's direct launch. Add `--sandbox` to exercise report comparison and real Python checks with the local image. The optional `--sandbox-shot NEW.png` captures the generated report after the fix. The optional `--trial` test creates three fake report failures and tests the isolated branch flow. The optional `--lab` path copies an existing practice collection without learner answers and executes a Docker probe. The optional `--trace` switch expects the maintainer’s private 21-event smoke trace and checks the observed answer and warning counts. Neither fixture is distributed. Screenshots may contain private data.
 
-The build collects runtime dependency licenses, including the [CodeMirror editor](https://github.com/codemirror/view), in `dist/THIRD_PARTY_LICENSES.md`. The vendored [Prompt Kit license](../desktop/src/components/prompt-kit/LICENSE) and [Public Sans font license](../desktop/src/fonts/OFL.txt) are included with the source.
+The build collects runtime dependency licenses, including the [CodeMirror editor](https://github.com/codemirror/view), in `dist/THIRD_PARTY_LICENSES.md`. The vendored [Prompt Kit license](../desktop/src/components/prompt-kit/LICENSE) and [Public Sans font license](../desktop/src/fonts/OFL.txt) are included with the source. The Debian package installs all three notices under `/usr/share/doc/empeiria/`.
