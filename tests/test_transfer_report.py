@@ -2,6 +2,8 @@
 
 import copy
 import json
+import subprocess
+import sys
 
 from faultbook.workbench import dispatch
 from studies import transfer
@@ -51,6 +53,57 @@ class TransferReport(PrivateHome):
         self.assertNotIn("private value", str(view))
         self.assertNotIn("sha256", str(view))
         self.assertNotIn("attempt-", str(view))
+
+    def export(self, digest):
+        return subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-m",
+                "reports.transfer",
+                "--expected-sha256",
+                digest,
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+
+    def test_markdown_preserves_worker_and_resource_rows_without_private_data(self):
+        self.report({**self.fixture, "instruction": "unrelated private trace"})
+        result = self.export("a" * 64)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = result.stdout
+        self.assertIn("1,296 verified worker runs", text)
+        self.assertIn(self.fixture["verdict"], text)
+        self.assertIn("C (held out)", text)
+        self.assertIn("0.0 pp", text)
+        self.assertIn("21/72", text)
+        self.assertIn("63/216", text)
+        self.assertEqual(text.count("| Syntax only |"), 8)
+        self.assertIn("0 safety failures", text)
+        self.assertNotIn("private trace", text)
+        self.assertNotIn("a" * 64, text)
+        self.assertNotIn("b" * 64, text)
+
+    def test_export_requires_the_expected_approval_and_a_complete_summary(self):
+        for data, digest in [
+            (self.fixture, "c" * 64),
+            ({**self.fixture, "attempts": 99}, "a" * 64),
+            (self.fixture, "input"),
+        ]:
+            self.report(data)
+            result = self.export(digest)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+            self.assertNotIn(digest, result.stderr)
+        self.file.unlink()
+        (self.file.parent / "opened.json").touch(mode=0o600)
+        result = self.export("a" * 64)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertFalse(self.file.exists())
 
     def test_inconsistent_or_unfinished_receipts_never_expose_scores(self):
         for path, value in [

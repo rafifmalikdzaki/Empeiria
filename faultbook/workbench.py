@@ -49,7 +49,7 @@ def _import(raw):
     return result
 
 
-def _report(name):
+def _report(name, *, expected_sha256=None):
     # The desktop can display completion summaries and progress. It never
     # opens the evaluation seed, schedule, per-attempt rows or answer key.
     empty = {"complete": False, "attempts": 0}
@@ -96,6 +96,10 @@ def _report(name):
         if name == "transfer":
             from .transfer_report import completion
 
+            if expected_sha256 is not None and (
+                not isinstance(result, dict) or result.get("sha256") != expected_sha256
+            ):
+                raise ValueError("different freeze receipt")
             return completion(None if "aborted.json" in files else result)
         return {
             "complete": True,
