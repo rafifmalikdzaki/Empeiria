@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import random
 from collections import Counter
 from pathlib import Path
 
@@ -51,14 +52,29 @@ def verify_trial(home, scheduled, index, tasks, keys):
         load(home / f"started-{index:04d}.json") == {"entry": entry}, "start mismatch"
     )
     _require(
+        type(row["flag"]) is bool
+        and type(row["repeat"]) is int
+        and type(row["exit"]) is int
+        and type(row["seconds"]) in (int, float)
+        and 0 <= row["seconds"] <= 90,
+        "invalid process counters",
+    )
+    _require(
         [row["task"], row["worker"], row["flag"], row["repeat"]] == list(scheduled)
         and row["entry"] == entry,
         "schedule mismatch",
     )
-    _require(
-        capture.checked(row["usage"]) and capture.checked(row["outside_usage"]),
-        "invalid token allowance",
-    )
+    for usage in (row["usage"], row["outside_usage"]):
+        _require(
+            all(
+                type(usage.get(k)) is int
+                for k in ("requests", "http", "input", "output")
+            )
+            and type(usage.get("denied", 0)) is int
+            and usage.get("denied", 0) >= 0
+            and capture.checked(usage),
+            "invalid token allowance",
+        )
     session = stream(home, offline.PROFILES[worker], row["run"], "wrapper")
     _require(
         not session.incomplete
@@ -120,8 +136,79 @@ def verify_trial(home, scheduled, index, tasks, keys):
         ("review", outside),
         ("union", outside + calls),
     ]:
-        _require(row[name] == planted.measure(findings, keys[task]), "score mismatch")
+        _require(
+            row[name] == planted.measure(findings, keys[task])
+            and all(type(value) is int for value in row[name]),
+            "score mismatch",
+        )
     return row
+
+
+def matched(rows):
+    """Count the same task, worker and repeat on opposite interfaces."""
+    pairs = {}
+    for row in rows:
+        if not row["planted"]:
+            continue
+        pair = pairs.setdefault((row["task"], row["worker"], row["repeat"]), {})
+        flag = row["flag"]
+        _require(flag not in pair, "duplicate study condition")
+        pair[flag] = row["union" if flag else "ordinary"][0]
+    names = ("neither", "union_only", "ordinary_only", "both")
+    totals = dict.fromkeys(names, 0)
+    for pair in pairs.values():
+        _require(len(pair) == 2, "missing study condition")
+        totals[names[2 * pair[False] + pair[True]]] += 1
+    return totals
+
+
+def intervals(rows, draws=10000):
+    """Percentile intervals by task, preserving the planted-to-clean mix."""
+    groups = {True: [], False: []}
+    for key in sorted({row["task"] for row in rows}):
+        cluster = [r for r in rows if r["task"] == key]
+        strata = {r["planted"] for r in cluster}
+        _require(len(strata) == 1, "inconsistent task label")
+        groups[strata.pop()].append(
+            {m: planted._rates(cluster, m) for m in planted.METHODS}
+        )
+    values = {
+        m: {"recall": [], "precision": [], "clean_alarm_rate": []}
+        for m in planted.METHODS
+    }
+    rng = random.Random(1741)
+    for _ in range(draws):
+        sample = [
+            t for tasks in groups.values() for t in rng.choices(tasks, k=len(tasks))
+        ]
+        for method, metrics in values.items():
+            selected = [task[method] for task in sample]
+            found = sum(r["found"] for r in selected)
+            raised = sum(r["raised"] for r in selected)
+            positives = sum(r["planted"] for r in selected)
+            clean = sum(r["clean"] for r in selected)
+            if positives:
+                metrics["recall"].append(found / positives)
+            if raised:
+                metrics["precision"].append(found / raised)
+            if clean:
+                metrics["clean_alarm_rate"].append(
+                    sum(r["clean_alarms"] for r in selected) / clean
+                )
+
+    def bounds(samples):
+        n = len(samples)
+        samples.sort()
+        return {
+            "interval": [samples[int(n * 0.025)], samples[int(n * 0.975)]]
+            if n
+            else None,
+            "defined_draws": n,
+        }
+
+    return {
+        m: {k: bounds(v) for k, v in metrics.items()} for m, metrics in values.items()
+    }
 
 
 def diagnostics(rows, keys):
@@ -163,6 +250,10 @@ def diagnostics(rows, keys):
             "denied": sum(r.get("denied", 0) for r in usage),
             "input": sum(r["input"] for r in usage),
             "output": sum(r["output"] for r in usage),
+            "max_input": max(r["input"] for r in usage),
+            "max_output": max(r["output"] for r in usage),
+            "worker_output_cap": sum(r["usage"]["output"] == 512 for r in rows),
+            "review_output_cap": sum(r["outside_usage"]["output"] == 512 for r in rows),
             "worker_seconds": round(sum(r["seconds"] for r in rows), 3),
             "max_worker_seconds": max(r["seconds"] for r in rows),
         },
@@ -219,6 +310,9 @@ def report(home, pilot=False):
     )
     stats = planted.summarize(rows)
     extra = diagnostics(rows, key)
+    extra["matched"] = matched(rows)
+    if not pilot:
+        extra["intervals"] = intervals(rows)
     stats["wrapper_exits"] = extra["exits"]
     stats["tokens"] = {k: extra["budget"][k] for k in ("input", "output")}
     _require(finished["stats"] == stats, "published and recomputed summaries differ")
