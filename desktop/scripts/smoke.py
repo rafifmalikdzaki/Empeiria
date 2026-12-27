@@ -141,6 +141,62 @@ print(trials.plans()[0]["group"])
     ).stdout.strip()
 
 
+def sandbox(driver, args, ledger):
+    driver.button("Sandbox")
+    driver.visible("Misquoted result")
+    driver.visible("The quote does not appear in event 2.")
+    driver.visible("All 8 rows verified")
+    driver.click('button[aria-label="Run checks"]')
+    driver.visible("Check results")
+    driver.visible("2 of 4 passed")
+    driver.button("Use example fix")
+    driver.visible("Draft changed")
+    driver.button("Changes")
+    driver.wait(
+        lambda: driver.js("return !!document.querySelector('.cm-deletedChunk')")
+    )
+    driver.click('button[aria-label="Run checks"]')
+    driver.visible("4 of 4 passed")
+    driver.visible("2 more passed")
+    driver.shot(args.sandbox_shot)
+    driver.button("report.json")
+    driver.button("Unknown exits")
+    driver.visible("def solve")
+    driver.click('button[aria-label="Run checks"]')
+    driver.visible("Expected 2, received 3.", timeout=30)
+    driver.visible("Python exit 0")
+    driver.click('button[aria-label="Ask about checks"]')
+    driver.visible("Which checks failed?")
+    driver.button("Which checks failed?")
+    driver.visible("The Python exercise")
+    driver.visible("verifier exited with code 1")
+    driver.click(".citations button")
+    driver.visible("Event details")
+    driver.button("Sandbox")
+    driver.visible("Check results")
+    driver.button("Use example fix")
+    driver.visible("Draft changed")
+    driver.click('button[aria-label="Run checks"]')
+    driver.visible("4 of 4 passed", timeout=30)
+    driver.button("Open timeline")
+    driver.visible("6 events")
+    traces = list((ledger / "study" / "sandbox" / "events").glob("*.jsonl"))
+    assert len(traces) == 4
+    endings = []
+    for trace in traces:
+        raw = trace.read_text()
+        assert "def solve" not in raw and "All 8 rows verified" not in raw
+        rows = [json.loads(line) for line in raw.splitlines()]
+        assert len([row for row in rows if row["kind"] == "check"]) == 4
+        assert rows[-1]["kind"] == "run_end"
+        endings.append(rows[-1]["data"]["exit_code"])
+    assert sorted(endings) == [0, 0, 1, 1]
+    print(
+        "Native report, diff, Docker, evidence prompts and sandbox history passed",
+        flush=True,
+    )
+
+
 def check(driver, args, ledger):
     driver.visible("Run timeline")
     driver.visible("Local workspace")
@@ -216,12 +272,24 @@ def check(driver, args, ledger):
         driver.button("Save reflection")
         driver.visible("Reflection saved")
         driver.visible("Repeat with a similar fault")
+    if args.sandbox or args.sandbox_shot:
+        sandbox(driver, args, ledger)
     print("Native smoke passed")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument(
+        "--sandbox",
+        action="store_true",
+        help="Use the local pinned image for two disposable Python drafts",
+    )
+    parser.add_argument(
+        "--sandbox-shot",
+        type=Path,
+        help="Also check the sandbox and capture the synthetic comparison as a new PNG",
+    )
     parser.add_argument(
         "--trial",
         action="store_true",
