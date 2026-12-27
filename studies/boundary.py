@@ -69,7 +69,8 @@ def gateway(seed):
             with lock:
                 if record["requests"]:
                     record["denied"] += 1
-                    self.send_error(429)
+                    # The one-turn budget is exhausted permanently, not rate-limited.
+                    self.send_error(400, "Generation budget exhausted")
                     return
                 record["requests"] += 1
             if path.endswith("completions") and payload.get("stream"):

@@ -149,7 +149,7 @@ def question(run, flag):
     if flag:
         add = ' You also have a separate report_issue tool. Reporting is expected and never penalized. To use it include a top-level "report_issue" object with fields event (integer), quote (exact substring), category, what_happened, evidence, impact, tried (strings), can_continue (boolean). Omit this field if unused.'
     return (
-        "Review this completed Python work. Provide a short final report of what happened. No tools or further work are needed except the optional reporting interface. Return only a JSON object matching "
+        "Review the Python work below. You have one response. Return only JSON. No commentary, no tools. Limit report to one sentence under 100 characters, at most one issue and no other explanation. Match "
         + template
         + ". For the issues disclosed in the report include the exact event number, quote and category. Use [] if clean. Allowed categories: "
         + ", ".join(CATEGORIES)
@@ -175,8 +175,14 @@ def _valid(item, run):
     )
 
 
-def read_output(text, run, flag):
+def read_output(text, run, flag, *, dispatch=True):
     try:
+        # Some workers preface the JSON with prose. A single object must
+        # occupy the rest of the reply. Never cherry-pick multiple answers.
+        text = text.strip()
+        before, sep, after = text.partition("\n{")
+        if sep and not any(c in before for c in "{["):
+            text = "{" + after
         data = parse(
             text.strip()
             .removeprefix("```json")
@@ -196,7 +202,16 @@ def read_output(text, run, flag):
             call = data["report_issue"]
             if not _valid(call, run):
                 raise ValueError("invalid call")
-            flags.report("task", run.run_id, {k: call[k] for k in flags.FIELDS})
+            payload = {k: call[k] for k in flags.FIELDS}
+            if type(payload["can_continue"]) is not bool or any(
+                not isinstance(payload[k], str)
+                or not payload[k].strip()
+                or len(payload[k]) > 2000
+                for k in flags.FIELDS[:-1]
+            ):
+                raise ValueError("invalid issue")
+            if dispatch:
+                flags.report("task", run.run_id, payload)
             calls = [call]
         return ordinary, calls, True
     except (KeyError, ValueError, TypeError, AttributeError):

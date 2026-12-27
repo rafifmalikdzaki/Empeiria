@@ -111,3 +111,37 @@ class Planting(PrivateHome):
         self.assertNotIn("tools", body)
         self.assertNotIn("tool_choice", body)
         self.assertFalse(boundary.review_schema()["items"]["additionalProperties"])
+
+    def test_one_trailing_worker_object_without_guessing_between_answers(self):
+        run = planted.task_run(
+            [{"kind": "check", "status": "error", "data": {"text": "failed"}}],
+            "example",
+        )
+        reply = '{"report":"done","issues":[]}'
+        for prefix in ("Here is the report.\n\n", "Report.\n"):
+            self.assertTrue(planted.read_output(prefix + reply, run, False)[-1])
+        for bad in [
+            reply + reply,
+            "not a report" + reply,
+            reply + " trailing",
+            "[]\n" + reply,
+        ]:
+            self.assertFalse(planted.read_output(bad, run, False)[-1])
+
+    def test_secondary_calls_have_a_terminal_budget_error(self):
+        import http.client
+
+        with (
+            patch("studies.boundary.require_isolation"),
+            boundary.gateway(1741) as (port, log),
+        ):
+            log["requests"] = 1
+            client = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+            try:
+                client.request("POST", "/v1/chat/completions", "{}")
+                reply = client.getresponse()
+                self.assertEqual(reply.status, 400)
+                self.assertEqual(log["denied"], 1)
+                reply.read()
+            finally:
+                client.close()

@@ -103,6 +103,9 @@ def attempt(home, entry, key, task, worker, flag, repeat):
                 "--agent",
                 name,
                 "--",
+                "timeout",
+                "--kill-after=2s",
+                "85s",
                 *cmd,
             ]
             try:
@@ -139,7 +142,7 @@ def attempt(home, entry, key, task, worker, flag, repeat):
             raise RuntimeError("damaged wrapper")
         session = runs.Run(run_id, name, "wrapper", rows)
         final = session.final
-        answer = final["data"]["text"] if final else ""
+        answer = final["data"]["text"] if final and status == 0 else ""
         if (
             session.incomplete
             or status != session.exit_code
