@@ -130,14 +130,7 @@ def main():
                         parser.error("the scratchpad has no bundled repair")
                     if args.spec:
                         raw = sys.stdin.buffer.read(65537)
-                        if len(raw) > 65536:
-                            raise ValueError("scratchpad specification too large")
-                        doc = parse(raw)
-                        if not isinstance(doc, dict) or set(doc) != {"source", "tests"}:
-                            raise ValueError("expected source and tests")
-                        req.update(
-                            source=doc["source"], tests=scratch.from_pairs(doc["tests"])
-                        )
+                        req.update(scratch.load_spec(raw.decode("utf-8")))
                     else:
                         req["tests"] = scratch.from_pairs(
                             [list(p[1:]) for p in case.probes]

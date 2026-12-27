@@ -147,6 +147,54 @@ class Scratchpad(PrivateHome):
         ):
             self.assertNotIn(value, recorded)
 
+    def test_setup_load_preserves_numbers_and_never_records_or_runs(self):
+        source = "def solve(x):\n    return x"
+        spec = json.dumps(
+            {"source": source, "tests": [[9007199254740993, 1.0], [True, None]]}
+        )
+
+        def load(raw):
+            return dispatch({"op": "sandbox_load", "spec": raw, "scope": "sandbox"})
+
+        with patch("sandbox.sessions._evaluate") as evaluator:
+            self.assertEqual(
+                load(spec),
+                {
+                    "source": source,
+                    "tests": [
+                        {"input": "9007199254740993", "expected": "1.0"},
+                        {"input": "true", "expected": "null"},
+                    ],
+                },
+            )
+            for invalid in (
+                None,
+                [],
+                spec.ljust(65537),
+                '{"source":"first","source":"second","tests":[[1,1]]}',
+                '{"source":"bad","tests":[[1e500,2]]}',
+                '{"source":"bad","tests":[[1]]}',
+                json.dumps({"source": "x" * 8193, "tests": [[True, 1]]}),
+                json.dumps({"source": "ok", "tests": []}),
+                json.dumps({"source": "ok", "tests": [[1, 1]], "command": "run"}),
+                json.dumps({"source": None, "tests": [[1, 1]]}),
+            ):
+                with self.assertRaises(ValueError):
+                    load(invalid)
+            with self.assertRaises(ValueError):
+                dispatch({"op": "sandbox_load", "spec": spec, "scope": "personal"})
+            with self.assertRaises(ValueError):
+                dispatch(
+                    {
+                        "op": "sandbox_load",
+                        "spec": spec,
+                        "scope": "sandbox",
+                        "run": True,
+                    }
+                )
+            evaluator.assert_not_called()
+        self.assertFalse(self.home.exists())
+
     def test_command_reads_a_private_test_set_from_standard_input(self):
         script = Path(__file__).resolve().parents[1] / "empeiria.py"
         for case in ("scratch", "groups"):

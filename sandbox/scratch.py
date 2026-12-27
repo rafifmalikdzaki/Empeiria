@@ -4,7 +4,20 @@ import json
 
 from faultbook.inputs import parse
 
+from . import catalog
+
 LIMIT = 6
+
+
+def load_spec(text):
+    """Load only a draft and test data. Import never implies execution."""
+    if not isinstance(text, str) or len(text.encode()) > 65536:
+        raise ValueError("invalid scratchpad specification")
+    doc = parse(text)
+    if not isinstance(doc, dict) or set(doc) != {"source", "tests"}:
+        raise ValueError("expected source and tests")
+    catalog.validate(doc["source"])
+    return {"source": doc["source"], "tests": from_pairs(doc["tests"])}
 
 
 def from_pairs(pairs):

@@ -250,6 +250,8 @@ def _history(case):
 def dispatch(req):
     action = req["op"]
     given = set(req) - {"op", "scope"}
+    if action == "sandbox_load" and given == {"spec"}:
+        return scratch.load_spec(req["spec"])
     if action == "sandbox_cases" and not given:
         return {
             "cases": [asdict(case) for case in catalog.CASES.values()],
