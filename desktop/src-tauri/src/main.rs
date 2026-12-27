@@ -70,8 +70,11 @@ async fn request(payload: Value) -> Result<Value, String> {
 }
 
 fn main() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![request])
+    let mut app = tauri::Builder::default();
+    if std::env::args_os().skip(1).any(|arg| arg == "--sandbox") {
+        app = app.append_invoke_initialization_script(";window.__EMPEIRIA_SANDBOX__ = true;");
+    }
+    app.invoke_handler(tauri::generate_handler![request])
         .run(tauri::generate_context!())
         .expect("Could not run Empeiria");
 }

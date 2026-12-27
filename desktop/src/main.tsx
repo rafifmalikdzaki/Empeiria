@@ -66,7 +66,9 @@ const links: { name: Page; icon: typeof Activity }[] = [
 ]
 const demo: Ref = { agent: "example", run_id: "example" }
 function App() {
-  const [page, setPage] = useState<Page>("Sessions")
+  const [page, setPage] = useState<Page>(() =>
+    "__EMPEIRIA_SANDBOX__" in window && window.__EMPEIRIA_SANDBOX__ === true ? "Sandbox" : "Sessions",
+  )
   const [scope, setScope] = useState<Scope>("personal")
   const [target, setTarget] = useState<Ref | null>(null)
   const [revision, setRevision] = useState(0)

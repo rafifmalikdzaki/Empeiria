@@ -212,6 +212,13 @@ def sandbox(driver, args, ledger):
 
 
 def check(driver, args, ledger):
+    if args.start_in_sandbox:
+        driver.visible("Misquoted result", timeout=8)
+        driver.visible("The quote does not appear in event 2.")
+        driver.visible("No recorded checks yet.")
+        assert not (ledger / "study" / "sandbox").exists()
+        assert not driver.js("return !!document.querySelector('.answer')")
+        driver.button("Sessions")
     driver.visible("Run timeline")
     driver.visible("Local workspace")
     if args.trace:
@@ -294,6 +301,11 @@ def check(driver, args, ledger):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument(
+        "--start-in-sandbox",
+        action="store_true",
+        help="Verify direct launch without executing a draft",
+    )
     parser.add_argument(
         "--sandbox",
         action="store_true",
@@ -385,7 +397,8 @@ def main():
                     "capabilities": {
                         "alwaysMatch": {
                             "tauri:options": {
-                                "application": str(args.binary.resolve(strict=True))
+                                "application": str(args.binary.resolve(strict=True)),
+                                "args": ["--sandbox"] if args.start_in_sandbox else [],
                             }
                         }
                     }
