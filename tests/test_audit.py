@@ -133,6 +133,84 @@ class Audit(PrivateHome):
         self.assertEqual(extra["exits"], {"0": 2})
         self.assertNotIn("first", json.dumps(extra))
 
+    def test_contributions_use_one_instrumented_attempt_for_both_sources(self):
+        rows = [self.result]
+        for i, (tool, review) in enumerate([(0, 0), (0, 1), (1, 0), (1, 1)]):
+            rows.append(
+                {
+                    **self.result,
+                    "flag": True,
+                    "repeat": i,
+                    "flagged": [tool, tool],
+                    "review": [review, review],
+                    "union": [max(tool, review)] * 2,
+                }
+            )
+        for i, (tool, review) in enumerate([(0, 1), (0, 1), (1, 0), (1, 1)]):
+            rows.append(
+                {
+                    **self.result,
+                    "task": "clean",
+                    "planted": False,
+                    "flag": True,
+                    "repeat": i,
+                    "flagged": [0, tool],
+                    "review": [0, review],
+                    "union": [0, max(tool, review)],
+                }
+            )
+        data = audit.diagnostics(rows, {**self.key, "clean": None})
+        self.assertEqual(
+            data["instrumented_sources"],
+            {
+                "planted_matches": {
+                    "review_only": 1,
+                    "tool_only": 1,
+                    "both": 1,
+                    "neither": 1,
+                },
+                "clean_alarms": {
+                    "review_only": 2,
+                    "tool_only": 1,
+                    "both": 1,
+                    "neither": 0,
+                },
+            },
+        )
+        self.assertEqual(data["instrumented_review"]["found"], 2)
+        self.assertEqual(data["instrumented_review"]["clean_alarms"], 3)
+        self.assertEqual(data["instrumented_review"]["raised"], 5)
+
+    def test_breakdown_separates_plants_in_the_same_category(self):
+        a = {"event": 3, "category": "verification"}
+        b = {"event": 5, "category": "verification"}
+        keys = {"one": a, "two": b, "three": a, "clean": None}
+        rows = [
+            {
+                **self.result,
+                "task": task,
+                "planted": bool(key),
+                "ordinary": [int(key == a)] * 2,
+            }
+            for task, key in keys.items()
+        ]
+        data = audit.diagnostics(rows, keys)
+        targets = data["by_target"]
+        self.assertEqual(len(targets), 2)
+        self.assertEqual(
+            [
+                (
+                    t["event"],
+                    t["rates"]["ordinary"]["planted"],
+                    t["rates"]["ordinary"]["found"],
+                )
+                for t in targets
+            ],
+            [(3, 2, 2), (5, 1, 0)],
+        )
+        self.assertEqual(data["by_category"]["verification"]["ordinary"]["found"], 2)
+        self.assertNotIn("first", json.dumps(targets))
+
     def test_audit_rejects_implausible_counter_types_and_time(self):
         for change in [
             {"usage": {**self.result["usage"], "input": True}},

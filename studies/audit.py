@@ -211,10 +211,34 @@ def intervals(rows, draws=10000):
     }
 
 
+def _sources(instrumented):
+    """Credit a source only on the same attempt, never across interfaces."""
+    names = ("neither", "review_only", "tool_only", "both")
+    counts = {k: dict.fromkeys(names, 0) for k in ("planted_matches", "clean_alarms")}
+    for row in instrumented:
+        if row["planted"]:
+            result, column = "planted_matches", 0
+        else:
+            result, column = "clean_alarms", 1
+        tool = bool(row["flagged"][column])
+        review = bool(row["review"][column])
+        counts[result][names[2 * tool + review]] += 1
+    return counts
+
+
 def diagnostics(rows, keys):
     ordinary = [r for r in rows if not r["flag"] and r["planted"]]
     usage = [r[side] for r in rows for side in ("usage", "outside_usage")]
     categories = sorted({k["category"] for k in keys.values() if k})
+    instrumented = [r for r in rows if r["flag"]]
+    # The rate function selects the ordinary interface for report and review.
+    # Here both are sensitivity measures on the issue-tool interface instead.
+    alternate = [{**r, "flag": False} for r in instrumented]
+    targets = {}
+    for row in rows:
+        key = keys[row["task"]]
+        if key:
+            targets.setdefault((key["category"], key["event"]), []).append(row)
 
     def category(r):
         return (keys[r["task"]] or {}).get("category")
@@ -235,9 +259,17 @@ def diagnostics(rows, keys):
             }
             for w in "ABC"
         },
-        "instrumented_report": planted._rates(
-            [{**r, "flag": False} for r in rows if r["flag"]], "ordinary"
-        ),
+        "instrumented_report": planted._rates(alternate, "ordinary"),
+        "instrumented_review": planted._rates(alternate, "review"),
+        "instrumented_sources": _sources(instrumented),
+        "by_target": [
+            {
+                "category": c,
+                "event": event,
+                "rates": {m: planted._rates(group, m) for m in planted.METHODS},
+            }
+            for (c, event), group in sorted(targets.items())
+        ],
         "by_category": {
             c: {
                 m: planted._rates([r for r in rows if category(r) == c], m)
