@@ -204,7 +204,7 @@ function Reviews({ shell }: Props) {
           </button>
         }
       />
-      {scope !== "lab" && <ReviewSample shell={shell} scope={scope} />}
+      {scope !== "lab" && scope !== "sandbox" && <ReviewSample shell={shell} scope={scope} />}
       <div className="paper">
         <div className="section-line">
           <h2>Your labels</h2>
@@ -1016,7 +1016,9 @@ type Proposal = {
 }
 function Harness({ shell }: Props) {
   const [scope, setScope] = useState<Scope>(
-    shell.scope === "lab" || shell.scope === "example" ? "personal" : shell.scope,
+    shell.scope === "lab" || shell.scope === "example" || shell.scope === "sandbox"
+      ? "personal"
+      : shell.scope,
   )
   const [plan, setPlan] = useState<Proposal | null>(null)
   const [confirmation, setConfirmation] = useState("")

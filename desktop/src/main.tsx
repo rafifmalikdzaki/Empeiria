@@ -4,6 +4,7 @@ import {
   Activity,
   BookOpen,
   BookmarkCheck,
+  Box,
   ChevronDown,
   ChevronRight,
   Database,
@@ -45,6 +46,8 @@ import {
 import { CopyButton, Empty, IconButton, Modal, Pages, State, useAction } from "./ui"
 import { Timeline } from "./timeline"
 import { Tools } from "./tools"
+import { Directory, Sandbox, SandboxPrivacy } from "./sandbox"
+import { useSandbox } from "./use-sandbox"
 import logo from "../app-icon.svg"
 import "./fonts/font.css"
 import "./style.css"
@@ -54,6 +57,7 @@ const links: { name: Page; icon: typeof Activity }[] = [
   { name: "Sessions", icon: Layers3 },
   { name: "Fault ledger", icon: BookOpen },
   { name: "Reviews", icon: BookmarkCheck },
+  { name: "Sandbox", icon: Box },
   { name: "Practice", icon: GraduationCap },
   { name: "Studies", icon: FlaskConical },
   { name: "Harness", icon: Settings2 },
@@ -73,14 +77,21 @@ function App() {
   const [notice, setNotice] = useState("")
   const [who, setWho] = useState(() => localStorage.getItem("reviewer") || "reader")
   const [alias, setAlias] = useState(who)
-  const list = useRequest<List>({ op: "list", scope }, revision)
+  const list = useRequest<List>(
+    page === "Sandbox" && modal !== "sessions" ? null : { op: "list", scope },
+    revision,
+  )
   const personalEmpty = scope === "personal" && list.data?.runs.length === 0
   const exampleList = useRequest<List>(personalEmpty ? { op: "list", scope: "example" } : null, revision)
   const effective = personalEmpty ? "example" : scope
   const selected = target ?? list.data?.runs[0] ?? (personalEmpty ? demo : null)
   const ref = selected ? { agent: selected.agent, run_id: selected.run_id } : null
-  const view = useRequest<Session>(ref ? { op: "inspect", scope: effective, ...ref } : null, revision)
+  const view = useRequest<Session>(
+    ref && page === "Sessions" ? { op: "inspect", scope: effective, ...ref } : null,
+    revision,
+  )
   const onSessions = page === "Sessions"
+  const sandbox = useSandbox(page === "Sandbox", revision, refresh)
   const { pending, perform } = useAction(setNotice)
   const input = useRef<HTMLInputElement>(null)
 
@@ -171,40 +182,52 @@ function App() {
           </React.Fragment>
         ))}
       </nav>
-      <div className="side-group">
-        <div className="side-head">
-          <span>Recent sessions</span>
-          <IconButton icon={Search} title="Find session (Ctrl+K)" onClick={showSessions} />
+      {page === "Sandbox" ? (
+        <Directory
+          model={sandbox}
+          pick={(id) => {
+            sandbox.choose(id)
+            setExpanded(false)
+          }}
+        />
+      ) : (
+        <div className="side-group">
+          <div className="side-head">
+            <span>Recent sessions</span>
+            <IconButton icon={Search} title="Find session (Ctrl+K)" onClick={showSessions} />
+          </div>
+          <div className="recent">
+            {(list.data?.runs ?? []).slice(0, 5).map((entry) => (
+              <button
+                key={entry.agent + entry.run_id}
+                className={
+                  "recent-entry " +
+                  (onSessions && ref?.run_id === entry.run_id && ref.agent === entry.agent
+                    ? "active"
+                    : "")
+                }
+                onClick={() => open(entry, scope)}
+              >
+                <Terminal size={15} />
+                <span>
+                  <strong>{entry.agent}</strong>
+                  <small>{shorten(entry.run_id)}</small>
+                </span>
+                <ChevronRight className="point" size={14} />
+              </button>
+            ))}
+            {personalEmpty && (
+              <button className="recent-entry active" onClick={() => navigate("Sessions")}>
+                <Terminal size={16} />
+                <span>Example session</span>
+              </button>
+            )}
+          </div>
+          <button className="side-all" onClick={showSessions}>
+            Browse sessions <span>Ctrl K</span>
+          </button>
         </div>
-        <div className="recent">
-          {(list.data?.runs ?? []).slice(0, 5).map((entry) => (
-            <button
-              key={entry.agent + entry.run_id}
-              className={
-                "recent-entry " +
-                (onSessions && ref?.run_id === entry.run_id && ref.agent === entry.agent ? "active" : "")
-              }
-              onClick={() => open(entry, scope)}
-            >
-              <Terminal size={15} />
-              <span>
-                <strong>{entry.agent}</strong>
-                <small>{shorten(entry.run_id)}</small>
-              </span>
-              <ChevronRight className="point" size={14} />
-            </button>
-          ))}
-          {personalEmpty && (
-            <button className="recent-entry active" onClick={() => navigate("Sessions")}>
-              <Terminal size={16} />
-              <span>Example session</span>
-            </button>
-          )}
-        </div>
-        <button className="side-all" onClick={showSessions}>
-          Browse sessions <span>Ctrl K</span>
-        </button>
-      </div>
+      )}
       <div className="side-end">
         <button className="side-link" onClick={() => setModal("capture")}>
           <Plus size={17} />
@@ -280,9 +303,13 @@ function App() {
                 setNotice("Refreshing local evidence")
               }}
             />
-            <button className="btn secondary import" onClick={() => setModal("import")}>
-              <Import size={15} /> Import<span> ATIF</span>
-            </button>
+            {page === "Sandbox" ? (
+              <SandboxPrivacy model={sandbox} />
+            ) : (
+              <button className="btn secondary import" onClick={() => setModal("import")}>
+                <Import size={15} /> Import<span> ATIF</span>
+              </button>
+            )}
           </div>
         </header>
         {onSessions ? (
@@ -309,6 +336,8 @@ function App() {
               </Empty>
             )}
           </div>
+        ) : page === "Sandbox" ? (
+          <Sandbox model={sandbox} shell={shell} />
         ) : (
           <Tools key={page + ":" + who + ":" + scope} page={page} shell={shell} />
         )}

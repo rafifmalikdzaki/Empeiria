@@ -1,13 +1,14 @@
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import { useCallback, useEffect, useState } from "react"
 
-export type Scope = "personal" | "lab" | "pilot" | "capture" | "example"
+export type Scope = "personal" | "lab" | "pilot" | "capture" | "example" | "sandbox"
 export const locations: Record<Scope, string> = {
   personal: "My sessions",
   example: "Example",
   pilot: "Study pilot",
   capture: "Capture study",
   lab: "Practice lab",
+  sandbox: "Sandbox",
 }
 export type Ref = { agent: string; run_id: string }
 export type Entry = Ref & { capture: string; modified: number }
@@ -116,7 +117,8 @@ export const label = (v: string) => v.replaceAll("_", " ").replace(/^./, (s) => 
 export const pct = (v: number | null) =>
   v == null ? "—" : (100 * v).toFixed(1).replace(/\.0$/, "") + "%"
 export const shorten = (id: string) => (id.length > 12 ? id.slice(0, 8) : id)
-export type Page = "Sessions" | "Reviews" | "Fault ledger" | "Practice" | "Studies" | "Harness"
+export type Page =
+  "Sessions" | "Reviews" | "Fault ledger" | "Practice" | "Studies" | "Harness" | "Sandbox"
 export type Shell = {
   scope: Scope
   who: string

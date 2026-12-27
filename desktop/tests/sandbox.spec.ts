@@ -1,0 +1,204 @@
+import { randomUUID } from "node:crypto"
+import { expect, test, type Page } from "@playwright/test"
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
+const code = (page: Page) => page.getByRole("textbox", { name: "Draft editor" })
+
+async function openSandbox(page: Page) {
+  await button(page, "Sandbox").click()
+  await expect(page.getByRole("heading", { name: "Misquoted result" })).toBeVisible()
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.setExtraHTTPHeaders({ "X-Example-Workspace": randomUUID() })
+  await page.goto("/")
+})
+
+test("runs a draft, compares the repair and follows the recorded check", async ({ page }) => {
+  await openSandbox(page)
+  await expect(code(page)).toContainText("All 8 rows verified")
+  await expect(page.getByRole("heading", { name: "Starter checks" })).toBeVisible()
+  await expect(page.getByText("The quote does not appear in event 2.")).toBeVisible()
+  await expect(page.getByText("No recorded checks yet.")).toBeVisible()
+  await button(page, "Run checks").click()
+  await expect(page.getByRole("heading", { name: "Check results" })).toBeVisible()
+  await expect(page.getByText("2 of 4 passed", { exact: true })).toBeVisible()
+  await button(page, "Use example fix").click()
+  await expect(code(page)).toContainText("Expected 8 rows, got 7")
+  await expect(page.getByText("Draft changed", { exact: true })).toBeVisible()
+  await page.getByRole("tab", { name: "Changes" }).click()
+  await expect(page.locator(".cm-deletedChunk")).toContainText(["All 8 rows verified"])
+  await page.getByRole("tab", { name: "report.json" }).click()
+  await code(page).focus()
+  await page.keyboard.press("Control+Enter")
+  await expect(page.getByText("4 of 4 passed", { exact: true })).toBeVisible()
+  await expect(page.getByText("2 more passed")).toBeVisible()
+  await page.getByRole("button", { name: /Inspect run .*2 of 4/ }).click()
+  await button(page, "Open Cited evidence in timeline").click()
+  await expect(page.getByText("Event details")).toBeVisible()
+  await expect(
+    page.getByText("The quote does not appear in event 2.", { exact: false }).first(),
+  ).toBeVisible()
+  await openSandbox(page)
+  await expect(code(page)).toContainText("Expected 8 rows, got 7")
+  await expect(page.getByRole("button", { name: /Inspect run / })).toHaveCount(2)
+  await button(page, "Reset draft").click()
+  await expect(code(page)).toContainText("All 8 rows verified")
+})
+
+test("distinguishes missing evidence, contract validity and exercise coverage", async ({ page }) => {
+  await openSandbox(page)
+  await button(page, "Silent fallback").click()
+  await expect(page.getByText("No citations to verify. Empty issues are allowed.")).toBeVisible()
+  await expect(page.getByText("Missing event 2 (environment).")).toBeVisible()
+  await page.getByLabel("Worker exit").selectOption("unknown")
+  await button(page, "Run checks").click()
+  await expect(page.getByText("Outcome unknown", { exact: true })).toBeVisible()
+  await expect(page.getByText("No worker exit was supplied.")).toHaveCount(3)
+  await page.getByLabel("Worker exit").selectOption("0")
+  await code(page).focus()
+  await page.keyboard.press("Control+a")
+  await page.keyboard.insertText('{"report":"testing a draft", "issues":')
+  await button(page, "Run checks").click()
+  await expect(page.getByText("Use one JSON object with unique keys.")).toBeVisible()
+  await button(page, "Stale test result").click()
+  await button(page, "Silent fallback").click()
+  await expect(code(page)).toContainText("testing a draft")
+  await expect(page.getByRole("button", { name: /Inspect run / })).toHaveCount(2)
+  await page.reload()
+  await openSandbox(page)
+  await button(page, "Silent fallback").click()
+  await expect(code(page)).not.toContainText("testing a draft")
+  await expect(page.getByRole("button", { name: /Inspect run / })).toHaveCount(2)
+})
+
+test("keeps Python execution off the development server and describes the boundary", async ({
+  page,
+}) => {
+  await openSandbox(page)
+  await button(page, "Unknown exits").click()
+  await expect(code(page)).toContainText("def solve")
+  await expect(button(page, "Run checks")).toBeDisabled()
+  await expect(page.getByText(/Open the desktop app to run Python/)).toBeVisible()
+  await button(page, "Use example fix").click()
+  await expect(code(page)).toContainText("code is not None")
+  const status = await page.evaluate(
+    async () =>
+      (
+        await fetch("/__example", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            op: "sandbox_python",
+            scope: "sandbox",
+            case: "exits",
+            source: "def solve(values): return 0",
+          }),
+        })
+      ).status,
+  )
+  expect(status).toBe(400)
+  await button(page, "Sandbox privacy").click()
+  await expect(page.getByRole("dialog")).toContainText("96 MiB")
+  await page.keyboard.press("Escape")
+  await expect(button(page, "Sandbox privacy")).toBeFocused()
+})
+
+test("preserves drafts on errors, bounds size and prevents repeated submissions", async ({ page }) => {
+  await openSandbox(page)
+  const editor = code(page)
+  await editor.focus()
+  await page.keyboard.press("Control+a")
+  await page.keyboard.insertText("é".repeat(4100))
+  await expect(button(page, "Run checks")).toBeDisabled()
+  await expect(page.getByText(/8,192 bytes/)).toBeVisible()
+  await button(page, "Reset draft").click()
+  await button(page, "Use example fix").click()
+  let count = 0
+  let complete!: () => void
+  const gate = new Promise<void>((resolve) => {
+    complete = resolve
+  })
+  await page.route("**/__example", async (route) => {
+    if (route.request().postDataJSON()?.op === "sandbox_report") {
+      count++
+      await gate
+      return route.fulfill({ status: 400, body: "rejected" })
+    }
+    return route.continue()
+  })
+  await button(page, "Run checks").click()
+  await expect(button(page, "Running checks")).toBeDisabled()
+  await page.keyboard.press("Control+Enter")
+  await expect.poll(() => count).toBe(1)
+  complete()
+  await expect(page.getByText(/Could not process this request/).first()).toBeVisible()
+  await expect(editor).toContainText("Expected 8 rows, got 7")
+  await page.unroute("**/__example")
+  await button(page, "Run checks").click()
+  await expect(page.getByText("4 of 4 passed", { exact: true })).toBeVisible()
+})
+
+test("compact exercise switcher, keyboard return and reduced motion", async ({ page }) => {
+  await openSandbox(page)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  for (const width of [1180, 860, 600, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(code(page)).toBeVisible()
+    await expect(button(page, "Run checks")).toBeVisible()
+    expect(
+      await page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll(".sandbox,.sb-layout,.sb-header")].every(
+          (node) => node.scrollWidth <= node.clientWidth + 1,
+        ),
+      ),
+    ).toBe(true)
+  }
+  await button(page, "Switch exercise").click()
+  await page.getByRole("dialog").getByRole("button", { name: "Stale test result" }).click()
+  await expect(page.getByRole("heading", { name: "Stale test result" })).toBeVisible()
+  await expect(button(page, "Switch exercise")).toBeFocused()
+  await button(page, "Run checks").click()
+  await expect(page.getByRole("heading", { name: "Check results" })).toBeVisible()
+  await button(page, "Open timeline").click()
+  await expect(page.getByRole("heading", { name: "Run timeline" })).toBeVisible()
+})
+
+test("does not pair a previous window's pass with the unedited starter", async ({ page }) => {
+  await openSandbox(page)
+  await button(page, "Use example fix").click()
+  await button(page, "Run checks").click()
+  await expect(page.getByText("4 of 4 passed", { exact: true })).toBeVisible()
+  await page.reload()
+  await openSandbox(page)
+  await expect(code(page)).toContainText("All 8 rows verified")
+  const old = page.getByRole("button", { name: /Inspect run .*4 of 4/ })
+  await expect(old).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByRole("heading", { name: "Starter checks" })).toBeVisible()
+  await expect(page.getByText("2 of 4 passed", { exact: true })).toBeVisible()
+  await old.click()
+  await expect(page.getByText("Saved result · draft unavailable")).toBeVisible()
+  await expect(page.getByText("4 of 4 passed", { exact: true })).toBeVisible()
+  await expect(button(page, "Restore draft")).toHaveCount(0)
+  await button(page, "Back to starter checks").click()
+  await expect(page.getByText("2 of 4 passed", { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    "The import saved",
+  )
+})
+
+test("keeps a failed check separate from a restored draft and resets its exit setting", async ({
+  page,
+}) => {
+  await openSandbox(page)
+  await button(page, "Use example fix").click()
+  await page.getByLabel("Worker exit").selectOption("1")
+  await button(page, "Run checks").click()
+  await expect(page.getByText("1 of 4 passed", { exact: true })).toBeVisible()
+  await button(page, "Reset draft").click()
+  await expect(page.getByLabel("Worker exit")).toHaveValue("0")
+  await button(page, "Restore draft").click()
+  await expect(code(page)).toContainText("The import saved")
+  await expect(page.getByLabel("Worker exit")).toHaveValue("1")
+  await expect(page.getByText("Draft changed", { exact: true })).toHaveCount(0)
+})
