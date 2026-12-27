@@ -7,6 +7,8 @@ A saved command or Git commit alone cannot recreate a run. `python3 empeiria.py 
 - Run `python3 empeiria.py prepare-lab` to recreate the ten registered practice faults. It needs Docker with a local `python:3.12-slim` image. Each case gets three fresh containers per phase. The controller scores actual outputs and keeps the expected values on the host. Repeating the command skips supported cases.
 - Run `python3 -m tests.smoke_restart` to test the separate checkpoint interface. It creates a disposable image from the cached base and runs a deterministic, stateful example worker nine times. It verifies that an unapproved digest is rejected and removes its own test image. The fixture is a protocol test, not a model evaluation.
 
+After preparing the lab, `python3 -B -m tests.smoke_practice` checks all 90 replay trials, runs all 30 registered probes in offline containers, and advances a simulated clock through the ten follow-ups. It uses temporary answers and skips your learner records. This checks the software without enrolling any learners.
+
 Neither path pulls an image. A missing dependency or interrupted restart cannot establish a cause.
 
 ## Integrate a worker
