@@ -10,7 +10,7 @@ The [project brief](PROJECT.md) describes research milestones as well as softwar
 | 4 · Study 1 | Locked generator, separate answer key, three isolated worker profiles, four methods, paired bootstrap and independent [audit](../studies/audit.py) | [All 540 attempts](capture.md) passed the recording audit. The combined method gained 2.7 points in recall with an interval including zero. Its clean alarm rate rose by 55.6 points, exceeding the [protocol](studies.md#study-1--capture) limit. No issue tool call passed validation. |
 | 5 · Ledger | Versioned JSONL, rebuildable SQLite FTS5, event links, approval-only group merges and weekly top three | Unit tests verify links, unknown disclosure denominators, revision races and safe rebuilds. Dictionary and text similarity proposals require a person to judge meaning. |
 | 6 · Replay | Pinned worker restarts and registered Python examples | Ten generated faults each passed three checks before the fault, failed all three after the change and passed all three after restoration. An independent temporary worker also completed nine restart checks. These are bounded, deterministic demonstrations. The original warning-only session lacks the state needed for exact replay. |
-| 7 · Improve | One report-check component, isolated Git branch, three controls, release gate and one-command rollback | Synthetic integration tests exercise acceptance, rejection, rollback and the desktop confirmation flow. No change has been deployed. A separate operator-approved fault group is needed for a real trial. |
+| 7 · Improve | One report-check component, isolated Git branch, three controls, release gate and one-command rollback | The [approved preflight trial](sandbox.md#report-check-trial) tested a stricter citation check against three controls. It made 36/36 correct decisions on repeated development cases, compared with 12/36 for exit only. The checkout was rolled back. No change was deployed. |
 | 8 · Study 3 | Development-only evidence selection, five frozen conditions, held-out worker, one-time evaluator, guarded budgets and paired project intervals | A rehearsal verifies the writer and scorer using 1,080 synthetic rows and 1,296 mock streams. It contains no model outcomes or final evaluation data. The policies are frozen using only A and B for development. The reported-only policy checks failures. The full policy also checks stale passes and weakened tests. A one-time generated comparison on unseen projects awaits approval. |
 | 9 · Teach | Ten replay-supported cases with diagnosis, evidence, probe, reveal, reflection and a related case due seven days later | A disposable lab check ran all 30 probes and exercised all ten blank follow-ups with a simulated clock. No learner pilot, delayed human test or retention study has been conducted. |
 
@@ -23,6 +23,8 @@ python3 -B -m unittest -v test_faultrec
 python3 -B -m unittest -v
 python3 -B -m tests.smoke_transfer
 ```
+
+The [sandbox](sandbox.md) provides six exercises and a scratchpad. Its report checks and disposable Python runs create separate local histories. They are excluded from the studies and the learner follow-up schedule.
 
 The optional [container verification](restart.md) and [native desktop test](desktop.md#verify-a-build) describe their additional prerequisites. The private capture audit requires the corresponding local recordings, keys and frozen controller. It independently matches each scheduled worker to a process trace, source transcript, supported flags and reviewer quotes.
 

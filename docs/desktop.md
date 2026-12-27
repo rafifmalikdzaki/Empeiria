@@ -11,6 +11,12 @@ This Linux app reads the same private ledger as the command line. It uses Tauri 
 
 An example always has an **Example** marker. The header of an actual recording gives its agent label and run ID. The browser development preview uses disposable examples, even if your computer has existing recordings.
 
+## Start with the sandbox
+
+Launch `empeiria --sandbox` or choose **Sandbox**. Run the deliberately incorrect report, compare the example fix with **Changes**, and follow each result to its recorded event. The [sandbox guide](sandbox.md) covers the CodeMirror editor, CLI, scratchpad, private history and pinned Docker image. The app loads the editor when you first open the workspace. A direct launch leaves the personal session list unopened until you navigate to it.
+
+**Studies** shows the progress of the local transfer evaluation. Once the completion record reconciles, switch between the held-out worker, either development worker and all workers. The top comparison shows full ledger against reported only. The four intervals below use the unchanged policy as the reference. **Resources** shows observed use and invalid responses. The desktop reads aggregate results without opening individual transfer attempts.
+
 ## Run from source
 
 Use Linux with `/usr/bin/python3` 3.9 or newer, SQLite FTS5, a current Rust toolchain, Node.js and npm. Follow the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux) for your distribution, including the WebKitGTK 4.1 and GTK 3 development libraries. The verified build used Rust 1.95, Node.js 22.24 and npm 12.2 on x86-64 Linux. The lockfiles pin application dependencies. Fetch packages only when permitted.
@@ -29,13 +35,13 @@ python3 -B scripts/release.py
 
 A direct Tauri build can include the compiler’s home directory in code locations, even in a stripped executable. The script uses [encoded Cargo flags](https://doc.rust-lang.org/cargo/reference/environment-variables.html) to support paths that contain spaces. It does not sign an installer or guarantee that every sensitive string is absent.
 
-The executable is `src-tauri/target/release/empeiria`. The Debian archive is under `src-tauri/target/release/bundle/deb/`. The executable embeds the analysis source but still uses the host’s Python, GTK, WebKitGTK and system libraries. Git is required for optional harness trials. The lab needs Docker and an existing local `python:3.12-slim` image. It never pulls one.
+The executable is `src-tauri/target/release/empeiria`. The Debian archive is under `src-tauri/target/release/bundle/deb/`. The executable embeds the analysis source but still uses the host’s Python, GTK, WebKitGTK and system libraries. Git is required for optional harness trials. The practice lab needs Docker and an existing local `python:3.12-slim` image. Sandbox Python execution requires the [pinned digest](sandbox.md#python-runtime) and cgroup v2. Neither path pulls an image.
 
 The executable and the extracted Debian payload were tested on the build host. A package built against a new system library may fail on an older distribution. Build on the oldest target system you intend to support, as described in the [Tauri Debian guide](https://v2.tauri.app/distribute/debian/). There is no macOS or Windows build here.
 
 ## Privacy boundary
 
-The production app starts a temporary, allowlisted Python archive in isolated mode and passes a single JSON request on stdin. No general shell, package installation, branch merge or arbitrary replay operation is exposed through the app. The local sample command is fixed. A trial takes a known group, version fingerprint and confirmation, then tests a fixed report check in a new private Git repository. Arbitrary agent launches and operator-supplied restart manifests stay on the command line.
+The production app starts a temporary, allowlisted Python archive in isolated mode and passes a single JSON request on stdin. No general shell, package installation, branch merge or arbitrary replay operation is exposed through the app. Editor text is data for the report checks. Python drafts run only inside the sandbox container. The local sample command is fixed. A trial takes a known group, version fingerprint and confirmation, then tests a fixed report check in a new private Git repository. Arbitrary agent launches and operator-supplied restart manifests stay on the command line.
 
 The app uses `~/.fault-ledger` by default. Set `FAULT_LEDGER_HOME` before launch to select another private root. It does not read a checkout’s `.env`. With the [optional provider configured](../adapters/README.md#optional-example-questions), only the built-in example offers an external mode. The **Send example to AI** option sends one question and the example, then switches back to local search. Never put private data in that field. Recheck any model answer against the evidence. No external service is needed for local search, reviews or practice.
 
@@ -58,6 +64,6 @@ xvfb-run -a -s "-screen 0 1420x916x24" dbus-run-session -- \
   python3 -B desktop/scripts/smoke.py desktop/src-tauri/target/release/empeiria --trial
 ```
 
-This uses a fresh temporary home. The optional `--trial` test creates three fake report failures and tests the isolated branch flow. The optional `--lab` path copies an existing practice collection without learner answers and executes a Docker probe. The optional `--trace` switch expects the maintainer’s private 21-event smoke trace and checks the observed answer and warning counts. Neither fixture is distributed. Screenshots may contain private data.
+This uses a fresh temporary home. Add `--start-in-sandbox` to test the application's direct launch. Add `--sandbox` to exercise report comparison and real Python checks with the local image. The optional `--sandbox-shot NEW.png` captures the generated report after the fix. The optional `--trial` test creates three fake report failures and tests the isolated branch flow. The optional `--lab` path copies an existing practice collection without learner answers and executes a Docker probe. The optional `--trace` switch expects the maintainer’s private 21-event smoke trace and checks the observed answer and warning counts. Neither fixture is distributed. Screenshots may contain private data.
 
-The vendored [Prompt Kit license](../desktop/src/components/prompt-kit/LICENSE) and [Public Sans font license](../desktop/src/fonts/OFL.txt) are included with the source.
+The build collects runtime dependency licenses, including the [CodeMirror editor](https://github.com/codemirror/view), in `dist/THIRD_PARTY_LICENSES.md`. The vendored [Prompt Kit license](../desktop/src/components/prompt-kit/LICENSE) and [Public Sans font license](../desktop/src/fonts/OFL.txt) are included with the source.
