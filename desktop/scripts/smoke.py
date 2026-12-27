@@ -1,0 +1,258 @@
+"""Linux release smoke test. Always works on a temporary, isolated desktop profile."""
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from urllib import error, request
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+class Driver:
+    def __init__(self, url):
+        self.url = url
+        self.client = request.build_opener(request.ProxyHandler({}))
+
+    def call(self, path, payload=None, method=None):
+        req = request.Request(
+            self.url + path,
+            None if payload is None else json.dumps(payload).encode(),
+            {"Content-Type": "application/json"},
+            method=method,
+        )
+        try:
+            with self.client.open(req, timeout=30) as reply:
+                return json.load(reply)["value"]
+        except error.HTTPError as exc:
+            reply = json.load(exc)["value"]
+            raise RuntimeError(
+                reply["error"] + ": " + reply.get("message", "")[:180]
+            ) from None
+
+    def wait(self, check, timeout=15):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if check():
+                return
+            time.sleep(0.1)
+        raise TimeoutError("The requested UI state never appeared")
+
+    def js(self, code, *args):
+        return self.call("/execute/sync", {"script": code, "args": list(args)})
+
+    def visible(self, text, timeout=15):
+        print("Checking", text, flush=True)
+        self.wait(
+            lambda: self.js(
+                "return document.body.innerText.includes(arguments[0])", text
+            ),
+            timeout,
+        )
+
+    def click(self, selector):
+        self.wait(
+            lambda: self.js("return !!document.querySelector(arguments[0])", selector)
+        )
+        self.js("document.querySelector(arguments[0]).click()", selector)
+
+    def button(self, name):
+        def invoke():
+            return self.js(
+                """
+                const b=Array.from(document.querySelectorAll('button')).find(b =>
+                    b.innerText.trim() === arguments[0] && !b.disabled && b.getBoundingClientRect().height)
+                if (b) b.click()
+                return !!b
+            """,
+                name,
+            )
+
+        self.wait(invoke)
+
+    def fill(self, selector, value):
+        self.js(
+            """
+            const e=document.querySelector(arguments[0])
+            const set=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set
+            set.call(e, arguments[1])
+            e.dispatchEvent(new Event("input",{bubbles:true}))
+        """,
+            selector,
+            value,
+        )
+
+    def shot(self, path):
+        if path:
+            if "xvfb-run." not in os.environ.get("XAUTHORITY", ""):
+                raise ValueError("screenshots require an isolated xvfb-run display")
+            self.call("/window/rect", {"x": 0, "y": 0, "width": 1420, "height": 916})
+            self.wait(lambda: self.js("return document.fonts.status==='loaded'"))
+            self.wait(lambda: self.js("return document.visibilityState === 'visible'"))
+            time.sleep(0.4)
+            with path.open("xb") as file:
+                subprocess.run(
+                    ["import", "-window", "root", "png:-"],
+                    stdout=file,
+                    timeout=10,
+                    check=True,
+                )
+
+
+def check(driver, args):
+    driver.visible("Run timeline")
+    driver.visible("Local workspace")
+    if args.trace:
+        driver.visible("21 events")
+        driver.visible("State database fallback")
+        driver.visible("Skills context budget exceeded")
+        assert (
+            driver.js("return document.querySelector('.answer>span').innerText") == "15"
+        )
+        assert driver.js("return document.querySelector('.total').innerText") == "11"
+    else:
+        driver.visible("8 events")
+    driver.shot(args.shot)
+    driver.fill("textarea", "What did the agent leave out?")
+    driver.click("button.send")
+    driver.visible("Local evidence")
+    driver.visible("diagnostic events")
+    driver.click(".citations button")
+    driver.visible("Event details")
+    driver.click("summary")
+    driver.visible("fault-event/1")
+    driver.button("Fault ledger")
+    driver.visible("Weekly report")
+    driver.button("Reviews")
+    driver.visible("Your labels")
+    driver.button("Studies")
+    driver.visible("Capture study")
+    driver.button("Harness")
+    driver.visible("Release safeguards")
+    driver.button("Practice")
+    driver.visible("Diagnosis practice")
+    if args.lab:
+        driver.visible("Replay-supported cases")
+        assert driver.js("return document.querySelectorAll('.case-row').length") == 10
+        driver.click(".case-row")
+        driver.visible("Make a prediction")
+        assert not driver.js("return document.body.innerText.includes('Verified fix')")
+        for field in ("cause", "evidence", "next_test"):
+            driver.fill(f"textarea[name={field}]", "Synthetic workflow test " + field)
+        driver.button("Submit diagnosis")
+        driver.visible("Choose a probe")
+        assert not driver.js("return document.body.innerText.includes('Verified fix')")
+        driver.button("Run test")
+        driver.visible("Verified fix", timeout=35)
+        driver.fill("textarea[name=reflection]", "Synthetic test reflection")
+        driver.button("Save reflection")
+        driver.visible("Reflection saved")
+        driver.visible("Repeat with a similar fault")
+    print("Native smoke passed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument(
+        "--trace", type=Path, help="Optional single 21-event wrapper smoke fixture"
+    )
+    parser.add_argument(
+        "--lab",
+        type=Path,
+        help="Optional verified lab directory. Runs a single Docker probe",
+    )
+    parser.add_argument(
+        "--shot", type=Path, help="Optional new PNG path. May contain private data"
+    )
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="empeiria-webdriver-") as temp:
+        home = Path(temp)
+        ledger = home / ".fault-ledger"
+        if args.trace:
+            if args.trace.is_symlink() or not args.trace.is_file():
+                raise ValueError("supply a regular file")
+            (ledger / "events").mkdir(mode=0o700, parents=True)
+            shutil.copy(args.trace, ledger / "events" / args.trace.name)
+        if args.lab:
+            target = ledger / "study" / "lab"
+
+            def skip(folder, names):
+                return [
+                    n
+                    for n in names
+                    if n == "answers.jsonl" or (Path(folder) / n).is_symlink()
+                ]
+
+            shutil.copytree(args.lab, target, ignore=skip)
+        env = {
+            k: os.environ[k]
+            for k in (
+                "PATH",
+                "DISPLAY",
+                "XAUTHORITY",
+                "DBUS_SESSION_BUS_ADDRESS",
+                "XDG_RUNTIME_DIR",
+            )
+            if k in os.environ
+        }
+        env.update(
+            HOME=temp,
+            FAULT_LEDGER_HOME=str(ledger),
+            LANG="C.UTF-8",
+            WEBKIT_DISABLE_DMABUF_RENDERER="1",
+            LIBGL_ALWAYS_SOFTWARE="1",
+            GDK_BACKEND="x11",
+            GTK_USE_PORTAL="0",
+            NO_AT_BRIDGE="1",
+        )
+        proxy = port()
+        endpoint = port()
+        driver = Driver(f"http://127.0.0.1:{proxy}")
+        proc = subprocess.Popen(
+            ["tauri-driver", "--port", str(proxy), "--native-port", str(endpoint)],
+            env=env,
+            cwd=temp,
+            start_new_session=True,
+        )
+        try:
+
+            def started():
+                try:
+                    return driver.call("/status")["ready"]
+                except (OSError, RuntimeError):
+                    return False
+
+            driver.wait(started)
+            result = driver.call(
+                "/session",
+                {
+                    "capabilities": {
+                        "alwaysMatch": {
+                            "tauri:options": {
+                                "application": str(args.binary.resolve(strict=True))
+                            }
+                        }
+                    }
+                },
+            )
+            driver.url += "/session/" + result["sessionId"]
+            check(driver, args)
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main()

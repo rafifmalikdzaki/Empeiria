@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Empeiria",
+  "version": "0.2.0",
+  "identifier": "io.github.rafifmalikdzaki.empeiria",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Empeiria",
+        "width": 1420,
+        "height": 916,
+        "minWidth": 860,
+        "minHeight": 620,
+        "resizable": true,
+        "center": true,
+        "dragDropEnabled": false,
+        "backgroundColor": "#FAFBFC"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "deb"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "Inspect local coding-agent sessions.",
+    "longDescription": "Trace events, compare reports, and practice debugging verified examples offline.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "python3 (>= 3.9)"
+        ]
+      }
+    }
+  }
+}
