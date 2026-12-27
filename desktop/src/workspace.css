@@ -917,3 +917,114 @@ td:first-child {
     transition-duration: 0.001ms !important;
   }
 }
+.sample .section-line,
+.sample .inline-form,
+.sample-progress,
+.modal-actions {
+  flex-wrap: wrap;
+}
+.sample .inline-form input {
+  flex: 1 1 150px;
+}
+.sample-progress {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 20px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sample-progress strong {
+  color: var(--ink);
+}
+.sample-progress progress {
+  width: 100%;
+  height: 5px;
+  border: 0;
+  accent-color: var(--accent);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.sample-progress progress::-webkit-progress-bar {
+  background: var(--pale);
+}
+.sample-progress progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.sample-more {
+  margin-top: 16px;
+}
+.review-events {
+  margin: 10px 0 18px;
+  max-height: min(34vh, 365px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--border);
+}
+.review-events label {
+  display: grid;
+  grid-template-columns: 18px 31px minmax(0, 1fr);
+  font: 12px/1.6 var(--mono);
+  gap: 9px;
+  padding: 10px 7px;
+  border-bottom: 1px solid var(--fine);
+  cursor: pointer;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.review-events label:hover {
+  background: var(--hover);
+}
+.review-events label:has(input:checked) {
+  background: var(--pale);
+}
+.review-events input[type="checkbox"] {
+  padding: 0;
+  accent-color: var(--accent);
+  align-self: start;
+  height: 16px;
+  width: 16px;
+  margin-top: 1px;
+}
+.review-events b {
+  color: var(--muted);
+  font:
+    500 12px/1.6 "Public Sans",
+    sans-serif;
+  display: block;
+  margin-bottom: 4px;
+}
+.review-draft {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.review-draft label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.review-draft label:first-child,
+.review-draft .section-line {
+  grid-column: 1/-1;
+}
+.modal .pair {
+  overflow-wrap: anywhere;
+}
+.modal .pair svg {
+  display: inline;
+  margin-right: 6px;
+  color: var(--accent);
+}
+@media (max-width: 440px) {
+  .review-draft {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sample .inline-form input {
+    flex-basis: 100%;
+  }
+  .review-events label {
+    grid-template-columns: 16px 24px minmax(0, 1fr);
+    gap: 6px;
+  }
+}

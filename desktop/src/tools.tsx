@@ -25,6 +25,7 @@ import {
   type Shell,
 } from "./api"
 import { Empty, Heading, Modal, State, useAction } from "./ui"
+import { ReviewSample } from "./reviews"
 import { Practice } from "./practice"
 
 type Props = { shell: Shell }
@@ -195,6 +196,7 @@ function Reviews({ shell }: Props) {
           </button>
         }
       />
+      {scope !== "lab" && <ReviewSample shell={shell} scope={scope} />}
       <div className="paper">
         <div className="section-line">
           <h2>Your labels</h2>
