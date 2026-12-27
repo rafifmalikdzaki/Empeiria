@@ -1219,6 +1219,12 @@ details[open] summary svg:last-child {
   font-size: 12.5px;
   padding-inline: 10px;
 }
+.external-note {
+  color: #754100;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 5px 10px;
+}
 .composer {
   padding: 14px max(14px, calc(var(--inset) - 5px)) 19px;
   background: #fbfcfb;

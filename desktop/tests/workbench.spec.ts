@@ -332,3 +332,60 @@ test("offers a fresh follow-up after both related exercises were completed", asy
   await expect(page.getByText("Verified fix")).toHaveCount(0)
   await expect(page.getByText("Your prediction")).toHaveCount(0)
 })
+
+test("the automatic example checks its own provider capability and defaults to local", async ({
+  page,
+}) => {
+  await page.route("**/__example", async (route) => {
+    const q = route.request().postDataJSON()
+    if (q.op === "list")
+      return route.fulfill({ json: { runs: [], categories: [], external: q.scope === "example" } })
+    return route.continue()
+  })
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Run timeline" })).toBeVisible()
+  await expect(page.getByLabel("Answer mode")).toHaveValue("local")
+})
+
+test("each external example prompt requires a visible opt-in after local replies", async ({ page }) => {
+  const sends: boolean[] = []
+  await page.route("**/__example", async (route) => {
+    const q = route.request().postDataJSON()
+    if (q.op === "list" && q.scope === "example")
+      return route.fulfill({
+        json: {
+          runs: [{ agent: "example", run_id: "example", capture: "event", modified: 42 }],
+          categories: [],
+          external: true,
+        },
+      })
+    if (q.op === "ask") {
+      sends.push(q.external)
+      if (q.external)
+        return route.fulfill({
+          json: { source: "external", numbers: [4], text: "Row check failed (#4)." },
+        })
+    }
+    return route.continue()
+  })
+  await expect(page.getByLabel("Answer mode")).toHaveCount(0)
+  await page.keyboard.press("Control+k")
+  await page.getByLabel("Session collection").selectOption("example")
+  await page.getByRole("dialog").locator(".browse-row").first().click()
+  const mode = page.getByLabel("Answer mode")
+  await expect(mode).toHaveValue("local")
+  const field = page.getByLabel("Ask about this run", { exact: true })
+  await field.fill("Show the final answer")
+  await field.press("Enter")
+  await expect(page.getByText("Local evidence")).toBeVisible()
+  await mode.selectOption("remote")
+  await expect(page.getByText(/sends your question and the built-in example/)).toBeVisible()
+  await field.fill("Which example check failed?")
+  await field.press("Enter")
+  await expect(page.getByText("External suggestion")).toBeVisible()
+  await expect(mode).toHaveValue("local")
+  await field.fill("Show the final answer")
+  await field.press("Enter")
+  await expect(page.getByText("Local evidence")).toHaveCount(2)
+  expect(sends).toEqual([false, true, false])
+})

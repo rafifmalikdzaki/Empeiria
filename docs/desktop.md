@@ -35,7 +35,7 @@ The executable and the extracted Debian payload were tested on the build host. A
 
 The production app starts a temporary, allowlisted Python archive in isolated mode and passes a single JSON request on stdin. No general shell, package installation, branch merge or arbitrary replay operation is exposed through the app. The local sample command is fixed. A trial takes a known group, version fingerprint and confirmation, then tests a fixed report check in a new private Git repository. Arbitrary agent launches and operator-supplied restart manifests stay on the command line.
 
-The app uses `~/.fault-ledger` by default. Set `FAULT_LEDGER_HOME` before launch to select another private root. It does not read a checkout’s `.env`. With the [optional provider configured](../adapters/README.md#optional-example-questions), only the built-in example offers an external mode. Selecting it and sending a question transmits that question and the example. Never put private data in that field. Recheck any model answer against the evidence. No external service is needed for local search, reviews or practice.
+The app uses `~/.fault-ledger` by default. Set `FAULT_LEDGER_HOME` before launch to select another private root. It does not read a checkout’s `.env`. With the [optional provider configured](../adapters/README.md#optional-example-questions), only the built-in example offers an external mode. The **Send example to AI** option sends one question and the example, then switches back to local search. Never put private data in that field. Recheck any model answer against the evidence. No external service is needed for local search, reviews or practice.
 
 ## Verify a build
 

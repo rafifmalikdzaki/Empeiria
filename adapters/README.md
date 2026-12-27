@@ -14,7 +14,7 @@ The wrapper records process exit, streams and best-effort Git snapshots. Hooks c
 
 ## Optional example questions
 
-Local search works without credentials. To use external prompting in the packaged app, supply a Mistral API key as `EMPEIRIA_EXAMPLE_KEY` through a secure process environment. Open the built-in example in an empty workspace, choose **Send example to AI**, and enter a synthetic question. The native bridge forwards this key only for the built-in example’s availability check and explicit questions. No personal session, practice case or study transcript can be selected for external mode.
+Local search works without credentials. To use external prompting in the packaged app, supply a Mistral API key as `EMPEIRIA_EXAMPLE_KEY` through a secure process environment. Open **Example** in the session browser, or start in an empty workspace. Choose **Send example to AI** and enter a synthetic question. The next prompt defaults back to local search. The native bridge forwards this key only for the built-in example’s availability check and explicit questions. No personal session, practice case or study transcript can be selected for external mode.
 
 The optional [provider adapter](provider.py) calls the chat endpoint once, without tools, redirects or retries. The default profile uses `mistral-5-nano`. The adapter also supports `mistral-5-flash`. The adapter discards non-text content. Returned citations link only to existing events. They still require human verification. A model-generated claim never advances a fault’s replay status.
 

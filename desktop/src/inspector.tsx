@@ -68,6 +68,7 @@ export function Inspector({
   const [remote, setRemote] = useState(false)
   const [focus, setFocus] = useState<number | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
+  const sendExample = remote && external && scope === "example"
   const answerEvent = run.events.find((e) => e.event_id === run.answer_id)
   const selectedGroup = run.groups.find((g) => selected && g.numbers.includes(selected.number))
   const total = run.groups.reduce((n, g) => n + g.numbers.length, 0)
@@ -88,6 +89,7 @@ export function Inspector({
     if (busy || !question.trim()) return
     const exchange = { question: question.trim() }
     setInput("")
+    setRemote(false)
     setMessages([...messages, exchange])
     setBusy(true)
     setTab("chat")
@@ -99,7 +101,7 @@ export function Inspector({
         run_id: run.run_id,
         question: exchange.question,
         focus: focus ? [focus] : undefined,
-        external: remote,
+        external: sendExample,
       })
       setMessages([...messages, { ...exchange, reply }])
     } catch (e) {
@@ -275,8 +277,8 @@ export function Inspector({
             {!messages.length && (
               <>
                 <p className="muted">
-                  {remote
-                    ? "External mode sends your question and the built-in example to a configured provider."
+                  {sendExample
+                    ? "Check any answer against the cited events before relying on it."
                     : "Local search uses the recorded events. Ask about a warning, exit code or event number."}
                 </p>
                 {[
@@ -320,6 +322,12 @@ export function Inspector({
           </Tabs.Content>
         </div>
         <div className="composer">
+          {sendExample && (
+            <p className="external-note" role="status" id="external-note">
+              This sends your question and the built-in example to the configured provider once. Keep
+              private details out.
+            </p>
+          )}
           <PromptInput
             className="prompt p-0 shadow-none"
             value={input}
@@ -331,6 +339,7 @@ export function Inspector({
             <PromptInputTextarea
               className="prompt-input"
               aria-label="Ask about this run"
+              aria-describedby={sendExample ? "external-note" : undefined}
               placeholder="Ask about this run…"
               maxLength={1200}
             />
@@ -349,7 +358,8 @@ export function Inspector({
                 <select
                   aria-label="Answer mode"
                   className="model"
-                  value={remote ? "remote" : "local"}
+                  value={sendExample ? "remote" : "local"}
+                  disabled={busy}
                   onChange={(e) => {
                     setRemote(e.target.value === "remote")
                     setTab("chat")

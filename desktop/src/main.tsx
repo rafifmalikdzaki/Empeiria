@@ -75,6 +75,7 @@ function App() {
   const [alias, setAlias] = useState(who)
   const list = useRequest<List>({ op: "list", scope }, revision)
   const personalEmpty = scope === "personal" && list.data?.runs.length === 0
+  const exampleList = useRequest<List>(personalEmpty ? { op: "list", scope: "example" } : null, revision)
   const effective = personalEmpty ? "example" : scope
   const selected = target ?? list.data?.runs[0] ?? (personalEmpty ? demo : null)
   const ref = selected ? { agent: selected.agent, run_id: selected.run_id } : null
@@ -295,7 +296,9 @@ function App() {
                 categories={list.data?.categories ?? []}
                 shell={shell}
                 anchor={anchor}
-                external={list.data?.external ?? false}
+                external={
+                  effective === "example" && Boolean((personalEmpty ? exampleList : list).data?.external)
+                }
               />
             )}
             {!ref && list.data && (
