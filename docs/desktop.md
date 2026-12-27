@@ -1,0 +1,61 @@
+# Empeiria desktop
+
+This Linux app reads the same private ledger as the command line. It uses Tauri 2, React 19, TypeScript, Vite, Tailwind CSS, Radix controls and locally bundled fonts. The conversation panel adapts [Prompt Kit Chat UI](https://www.prompt-kit.com/chat-ui), including its [prompt input](https://www.prompt-kit.com/docs/prompt-input) and [message](https://www.prompt-kit.com/docs/message) components. Trace text renders as plain text. No scripts, remote images or Markdown from a trace run in the webview.
+
+## Start with a recording
+
+1. Launch `empeiria`. An empty profile opens a read-only inventory import example. **Record a run → Record sample check** captures a fixed local check that deliberately fails. **Import ATIF** accepts uncompressed JSON or JSONL up to 8 MiB. Use the command line for compressed or larger supported inputs.
+2. Press **Ctrl+K** to switch sessions or choose a collection. **Ctrl+F** searches events, raw data and identifiers. Expand the orange count beside a repeated warning to see every occurrence. Choose **Raw event** for the saved record.
+3. Ask “What did the report omit?” or “Show the full timeline” in the composer. A local reply includes clickable references. For long runs, ask for a range such as “events 101–150”. Open the filter icon beside the title for detection coverage. Saving a finding adds it to the ledger.
+4. Choose **Local workspace** to change your review alias. **Reviews** can draw a shared blind sample. **Fault ledger** opens evidence, the weekly report and group suggestions. **Practice** uses separate verified exercises. **Studies** displays local collection status. **Harness** requires explicit confirmation for each isolated test.
+
+An example always has an **Example** marker. The header of an actual recording gives its agent label and run ID. The browser development preview uses disposable examples, even if your computer has existing recordings.
+
+## Run from source
+
+Use Linux with `/usr/bin/python3` 3.9 or newer, SQLite FTS5, a current Rust toolchain, Node.js and npm. Follow the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux) for your distribution, including the WebKitGTK 4.1 and GTK 3 development libraries. The verified build used Rust 1.95, Node.js 22.24 and npm 12.2 on x86-64 Linux. The lockfiles pin application dependencies. Fetch packages only when permitted.
+
+```sh
+cd desktop
+npm ci --no-audit --no-fund --ignore-scripts
+npm run tauri -- dev
+```
+
+For a production build from that directory, run the following command.
+
+```sh
+npm run tauri -- build --bundles deb
+```
+
+The executable is `src-tauri/target/release/empeiria`. The Debian archive is under `src-tauri/target/release/bundle/deb/`. The executable embeds the analysis source but still uses the host’s Python, GTK, WebKitGTK and system libraries. Git is required for optional harness trials. The lab needs Docker and an existing local `python:3.12-slim` image. It never pulls one.
+
+The executable and the extracted Debian payload were tested on the build host. A package built against a new system library may fail on an older distribution. Build on the oldest target system you intend to support, as described in the [Tauri Debian guide](https://v2.tauri.app/distribute/debian/). There is no macOS or Windows build here.
+
+## Privacy boundary
+
+The production app starts a temporary, allowlisted Python archive in isolated mode and passes a single JSON request on stdin. No general shell, package installation, branch merge or arbitrary replay operation is exposed through the app. The local sample command is fixed. A trial takes a known group, version fingerprint and confirmation, then tests a fixed report check in a new private Git repository. Arbitrary agent launches and operator-supplied restart manifests stay on the command line.
+
+The app uses `~/.fault-ledger` by default. Set `FAULT_LEDGER_HOME` before launch to select another private root. It does not read a checkout’s `.env`. With the [optional provider configured](../adapters/README.md#optional-example-questions), only the built-in example offers an external mode. Selecting it and sending a question transmits that question and the example. Never put private data in that field. Recheck any model answer against the evidence. No external service is needed for local search, reviews or practice.
+
+## Verify a build
+
+Run these from `desktop/` after installing local project dependencies. The test configuration uses `/usr/bin/chromium` by default. Set `CHROMIUM_PATH` to select an installed Chromium executable. Keep port 1420 free for the preview tests.
+
+```sh
+npm run build
+npm test
+cd src-tauri
+cargo fmt -- --check
+cargo test --locked --offline
+```
+
+For the native smoke test, install compatible WebKitWebDriver and tauri-driver tools separately, and have Xvfb and a session bus available. Run from the repository root.
+
+```sh
+xvfb-run -a -s "-screen 0 1420x916x24" dbus-run-session -- \
+  python3 -B desktop/scripts/smoke.py desktop/src-tauri/target/release/empeiria --trial
+```
+
+This uses a fresh temporary home. The optional `--trial` test creates three fake report failures and tests the isolated branch flow. The optional `--lab` path copies an existing practice collection without learner answers and executes a Docker probe. The optional `--trace` switch expects the maintainer’s private 21-event smoke trace and checks the observed answer and warning counts. Neither fixture is distributed. Screenshots may contain private data.
+
+The vendored [Prompt Kit license](../desktop/src/components/prompt-kit/LICENSE) and [Public Sans font license](../desktop/src/fonts/OFL.txt) are included with the source.

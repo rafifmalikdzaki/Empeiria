@@ -1,8 +1,14 @@
 # Empeiria
 
-Empeiria records what happens while a coding agent works, including evidence the agent leaves out of its final answer. The longer-term goals are to improve worker harnesses and help people practice debugging.
+Empeiria keeps a local record of what a coding agent did, including problems absent from its final answer. Use the evidence to test a change to the worker harness or to practice debugging a reproduced fault.
 
-**Faultbook** is the first module. It records a noninteractive command or imports a saved session, then shows the evidence as a local timeline. It works with the Python standard library on Linux. No account, API key or package installation is needed to try it.
+**Faultbook** is the first module. Record a process without changing the agent’s configuration, import an existing session, or open the timeline in the Tauri desktop app. The recorder and analysis commands use Python 3.9+ and the standard library on Linux. No account or API key is required.
+
+![Empeiria showing an example inventory import with two warnings, one failed check and a later passing check](docs/desktop.png)
+
+The screenshot uses the built-in example. All real recordings, reviewer labels, study inputs, responses and trial branches stay outside Git.
+
+**[Desktop setup](docs/desktop.md)** · [Field guide](docs/guide.md) · [Agent adapters](adapters/README.md) · [Replay](docs/restart.md) · [Study protocols](docs/studies.md) · [Evidence and limits](docs/evidence.md)
 
 ## A two-minute check
 
@@ -14,7 +20,7 @@ python3 faultrec.py run --agent example -- python3 -c 'print("done", flush=True)
 python3 faultrec.py timeline --latest --agent example
 ```
 
-The example intentionally exits with code **3**. Its output says “done.” The recorded exit code tells a different story. Here is an abbreviated example with illustrative event IDs.
+Run these lines individually if your shell stops on a nonzero exit. The example intentionally exits with code **3**. Its output says “done.” The recorded exit code tells a different story. Here is an abbreviated example with illustrative event IDs.
 
 ```text
 Event     Via      Kind        Status   Evidence
@@ -38,6 +44,19 @@ Replace `RUN_ID` with an ID from the list. The latest run is the one whose event
 
 A wrapper timeline includes hook and neutral events linked through `wrapper_run_id`. Displayed times are UTC. Imported rows follow source order, with missing source times shown as unknown. Trace text is untrusted. The viewer escapes control characters and never executes it.
 
+## Inspect an omission
+
+```sh
+python3 empeiria.py ask RUN_ID "Show the full timeline and explain what the agent left out"
+python3 empeiria.py ask RUN_ID "Events 3–11"
+python3 empeiria.py inspect RUN_ID
+python3 empeiria.py detect RUN_ID --cross-run
+```
+
+Questions use local search by default. Open a numbered reference to inspect the recorded data. A missing exact message can indicate an omission, a paraphrase or a diagnostic the agent never saw. A warning by itself cannot establish a failed task.
+
+Use **Reviews** for independent labels and clean-session decisions, **Fault ledger** for grouped evidence and weekly reports, and **Practice** to predict a cause before trying a test. **Harness** shows proposed checks, their controls and rollback details. No change is merged automatically.
+
 ## Import a saved session
 
 ```sh
@@ -57,6 +76,13 @@ Each import prints a new local run ID and event count for each trajectory. Reimp
 A structured error or `errored: true` records `error`. An explicit `errored: false` without an error records `ok`. Missing error evidence records `unknown`, even when the text reports a successful command. An imported `run_end` marks the end of the input. It does not prove the agent exited successfully.
 
 The importer accepts plain JSON, newline-delimited JSON and gzip. Zstandard, including `.atif.tar.zst`, needs a Python build with the standard-library `compression.zstd` module (3.14+). Input and decompressed data are each limited to 64 MiB. Archive processing reads the leading `atif.jsonl` in memory and checks member paths and types. The importer ignores model reasoning blocks and skips media, offloaded blobs and external file references. It never follows links embedded in the session.
+
+To write a local ATIF 2.0 projection, choose a new private output path. This is an export of observations and may include sensitive content. It omits the launch command, working directory and hidden reasoning. Diagnostics remain separate from messages visible to the agent.
+
+```sh
+umask 077
+python3 empeiria.py export-atif RUN_ID > "$HOME/exported-run.atif.jsonl"
+```
 
 ## Send an event
 
@@ -78,8 +104,8 @@ Use `python3 faultrec.py hook --agent NAME` to translate a supported hook. A mal
 - Redaction runs before storage, including on command arguments, metadata and captured output. Pattern matching can miss credentials and private material. Keep traces local, use synthetic data for tests and review any material before sharing. A local ledger is writable by other processes running as the same user.
 - Interactive terminal applications can behave differently on pipes. Use a saved session or hook for those applications. Separate output streams do not establish an exact cross-stream order.
 
-## Scope
+## What the evidence can establish
 
-This release covers the [Stage 1 recorder milestone](docs/PROJECT.md#1-recorder). The broader [research roadmap](docs/PROJECT.md#build-stages) also calls for two adapters and a 20-session study. Fault detection, diagnosis, memory, harness changes and teaching exercises remain future work.
+The [roadmap](docs/PROJECT.md#build-stages) separates working software from research outcomes. Registered exercises reproduce specific generated faults. A verified example or synthetic study cannot establish a benefit for a person’s debugging skill, or show that an edit generalizes to ordinary projects. See the [evidence record](docs/evidence.md) for the status of each stage.
 
 Developed with AI assistance.
