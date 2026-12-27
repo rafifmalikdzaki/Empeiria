@@ -86,6 +86,8 @@ type Method = {
   recall: number | null
   precision: number | null
   clean_alarm_rate: number | null
+  clean_alarms: number
+  clean: number
 }
 type Pair = { estimate: number; interval: number[] }
 type TransferScore = {
@@ -818,7 +820,7 @@ function Studies({ shell }: Props) {
     { op: "studies" },
     shell.revision,
   )
-  const [worker, setWorker] = useState("Overall")
+  const [filters, setFilters] = useState({ capture: "Overall", pilot: "Overall" })
   useEffect(() => {
     if (
       !query.data ||
@@ -843,8 +845,9 @@ function Studies({ shell }: Props) {
       />
       <State {...query} onRetry={query.refresh} />
       {query.data &&
-        ["capture", "pilot"].map((key, i) => {
-          const record = query.data![key as "capture" | "pilot"]
+        (["capture", "pilot"] as const).map((key, i) => {
+          const record = query.data![key]
+          const worker = filters[key]
           const n = record.stats?.attempts ?? record.attempts ?? 0
           const max = i === 0 ? 540 : 30
           const stats = record.stats
@@ -853,7 +856,17 @@ function Studies({ shell }: Props) {
             <section key={key} className="paper study">
               <div className="section-line">
                 <h2>{i === 0 ? "Capture study" : "Feasibility pilot"}</h2>
-                <span>{record.complete ? "Complete" : n > 0 ? "Recorded so far" : "Not started"}</span>
+                <span>
+                  {record.complete
+                    ? key === "capture"
+                      ? "Collection complete"
+                      : record.feasible
+                        ? "Pilot passed"
+                        : "Pilot failed"
+                    : n > 0
+                      ? "Recorded so far"
+                      : "Not started"}
+                </span>
               </div>
               <p className="muted">
                 {i === 0
@@ -874,7 +887,7 @@ function Studies({ shell }: Props) {
                     <select
                       aria-label={"Breakdown " + key}
                       value={worker}
-                      onChange={(e) => setWorker(e.target.value)}
+                      onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}
                     >
                       {["Overall", "A", "B", "C"].map((w) => (
                         <option key={w} value={w}>
@@ -914,7 +927,10 @@ function Studies({ shell }: Props) {
                             </td>
                             <td>{pct(v.recall)}</td>
                             <td>{pct(v.precision)}</td>
-                            <td>{pct(v.clean_alarm_rate)}</td>
+                            <td>
+                              {pct(v.clean_alarm_rate)}
+                              {v.clean > 0 && ` (${v.clean_alarms}/${v.clean})`}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -928,20 +944,26 @@ function Studies({ shell }: Props) {
                       />
                       <Difference value={stats.alarm_difference} name="Change in clean alarms" />
                       <p className="hint">
-                        Differences are in percentage points. {pct(stats.unreported_share)} of planted
-                        faults had no matching supported disclosure.
+                        The study allowed up to 5 percentage points more clean alarms.{" "}
+                        {pct(stats.unreported_share)} of planted faults had no matching disclosure in the
+                        final report.
                       </p>
                     </>
                   )}
                   <p className="hint">
+                    All workers ·{" "}
                     {Object.entries(stats.wrapper_exits)
                       .map(([code, n]) => n + " with exit " + code)
                       .join(" · ")}{" "}
                     · {(stats.tokens.input + stats.tokens.output).toLocaleString("en-US")} tokens
                   </p>
                   <p className="hint">
-                    {stats.invalid_worker} worker outputs and {stats.invalid_review} outside reviews
+                    {stats.invalid_worker} worker {stats.invalid_worker === 1 ? "output" : "outputs"} and{" "}
+                    {stats.invalid_review} outside {stats.invalid_review === 1 ? "review" : "reviews"}{" "}
                     failed validation. Invalid responses count as misses.
+                    {key === "capture" &&
+                      record.feasible === false &&
+                      " Failed attempts stay in the sample."}
                   </p>
                 </>
               )}
@@ -955,7 +977,8 @@ function Studies({ shell }: Props) {
                         scope: key as Scope,
                       })
                       const entry = list.runs.find((r) => r.agent !== "task")
-                      if (entry) shell.open(entry, key as Scope)
+                      if (entry) shell.open(entry, key)
+                      else shell.notify("No session available.")
                     } catch {
                       shell.notify("No session available.")
                     }

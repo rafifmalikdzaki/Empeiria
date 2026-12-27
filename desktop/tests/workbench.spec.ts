@@ -118,6 +118,66 @@ test("shows transfer status while the evaluation is sealed", async ({ page }) =>
   await expect(page.getByRole("button", { name: /launch|run study|unlock/i })).toHaveCount(0)
 })
 
+test("keeps each study filter independent and labels aggregate outcomes", async ({ page }) => {
+  const rate = (found: number, planted: number, clean: number) => ({
+    ordinary: {
+      found,
+      planted,
+      clean,
+      clean_alarms: 1,
+      recall: found / planted,
+      precision: 1,
+      clean_alarm_rate: 1 / clean,
+    },
+  })
+  function record(pilot: boolean) {
+    const attempts = pilot ? 30 : 540
+    const metric = { estimate: 0, interval: [-0.12, 0.12] }
+    return {
+      complete: true,
+      feasible: pilot,
+      stats: {
+        attempts,
+        wrapper_exits: pilot ? { 0: 30 } : { 0: 537, 1: 3 },
+        tokens: { input: 150, output: 27 },
+        invalid_worker: 4,
+        invalid_review: 1,
+        overall: rate(3, pilot ? 12 : 225, pilot ? 3 : 45),
+        by_worker: { A: rate(1, pilot ? 4 : 75, pilot ? 1 : 15) },
+        recall_difference: metric,
+        alarm_difference: metric,
+        unreported_share: 0.75,
+      },
+    }
+  }
+  await page.route("**/__example", async (route) => {
+    if (route.request().postDataJSON().op !== "studies") return route.continue()
+    return route.fulfill({
+      json: {
+        pilot: record(true),
+        capture: record(false),
+        transfer: { complete: false, status: "planned", attempts: 0 },
+      },
+    })
+  })
+  await page.getByRole("button", { name: "Studies", exact: true }).click()
+  const main = page.locator("section.study").filter({ hasText: "Capture study" })
+  const pilot = page.locator("section.study").filter({ hasText: "Feasibility pilot" })
+  await page.getByLabel("Breakdown capture").selectOption("A")
+  await expect(page.getByLabel("Breakdown pilot")).toHaveValue("Overall")
+  await expect(main.getByText("1/75")).toBeVisible()
+  await expect(main.getByText("6.7% (1/15)")).toBeVisible()
+  await expect(pilot.getByText("3/12")).toBeVisible()
+  await expect(main.getByText("Collection complete")).toBeVisible()
+  await expect(pilot.getByText("Pilot passed")).toBeVisible()
+  await expect(main.getByText(/All workers · 537 with exit 0 · 3 with exit 1/)).toBeVisible()
+  await expect(main.getByText(/4 worker outputs and 1 outside review failed validation/)).toBeVisible()
+  await expect(main.getByText(/Change in clean alarms/)).toHaveCount(0)
+  await page.getByLabel("Breakdown capture").selectOption("Overall")
+  await expect(main.getByText(/Change in clean alarms/)).toBeVisible()
+  await expect(main.getByText(/5 percentage points/)).toBeVisible()
+})
+
 test("imports a local ATIF session, preserving unknown exit and escaped message text", async ({
   page,
 }) => {
