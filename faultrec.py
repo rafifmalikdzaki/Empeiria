@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Agent-neutral fault recorder. Python 3.9+, standard library only.
+"""Empeiria | Faultbook, agent-neutral recorder. Python 3.9+, standard library only.
 
 faultrec.py run --agent NAME -- COMMAND...   wrap any command-line agent
 faultrec.py hook --agent NAME                translate one hook event (stdin)
 faultrec.py event                            accept one neutral event (stdin)
+faultrec.py import-atif PATH                 import ATIF 1.8 or 2.0 (- for stdin)
 """
 
 import argparse
-import json
 import re
 import sys
+import zlib
 
 from faultbook.capture import run
+from faultbook.inputs import bounded_read, parse
 from faultbook.store import append, event, write
 
 # Hook names that mean the same thing in different agents.
@@ -72,6 +74,9 @@ def main():
         commands.add_parser(mode).add_argument("--agent", required=True)
     commands.choices["run"].add_argument("command", nargs=argparse.REMAINDER)
     commands.add_parser("event")
+    commands.add_parser("import-atif", help="import local ATIF sessions").add_argument(
+        "path", help="local file, or - for standard input"
+    )
     args = parser.parse_args()
     if args.mode == "run":
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
@@ -79,7 +84,12 @@ def main():
             parser.error("run needs a command after --")
         return run(args.agent, command)
     try:
-        raw = json.load(sys.stdin)
+        if args.mode == "import-atif":
+            from faultbook.atif import import_atif
+
+            import_atif(args.path)
+            return 0
+        raw = parse(bounded_read(sys.stdin.buffer))
         if args.mode == "hook":
             hook(args.agent, raw)
         else:
@@ -95,10 +105,23 @@ def main():
                     data=data,
                 )
             )
-    except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError):
+    except (
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        OSError,
+        RecursionError,
+        OverflowError,
+        EOFError,
+        zlib.error,
+    ):
         if args.mode == "hook":
             return 0
-        print("faultrec: invalid event or unavailable ledger", file=sys.stderr)
+        print(
+            f"faultrec: invalid {args.mode} input or unavailable ledger",
+            file=sys.stderr,
+        )
         return 2
     return 0
 
