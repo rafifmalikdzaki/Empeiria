@@ -4,7 +4,8 @@ from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
-from adapters import transfer_worker
+from adapters import offline, transfer_worker
+from faultbook import store
 from studies import audit, patches, planted, transfer, transfer_run
 from tests.support import PrivateHome
 
@@ -194,6 +195,79 @@ class TransferRun(PrivateHome):
             self.assertEqual(sample["exit"], 0)
             self.assertEqual(sample["output"], 8)
         self.assertEqual(len(list((self.home / "events").glob("*.jsonl"))), 3)
+
+    def test_transfer_validation_requires_true_process_and_verifier_evidence(self):
+        task = patches.rehearsal()[0]
+        plan = transfer.learn([])["baseline"]
+        worker = offline.PROFILES["A"]
+        self.home.mkdir(mode=0o700)
+        with patch.dict("os.environ", {"HARNESS_VERSION": "transfer-1"}):
+            store.write(
+                worker,
+                "trial",
+                "run_start",
+                capture="wrapper",
+                command=["worker", patches.prompt(task)],
+            )
+            store.write(
+                worker, "trial", "message", capture="wrapper", role="final", text="ABCD"
+            )
+            store.write(
+                worker, "trial", "run_end", "ok", capture="wrapper", exit_code=0
+            )
+        sample = {
+            "run_id": "trial",
+            "order": "ABCD",
+            "exit": 0,
+            "input": 219,
+            "output": 3,
+            "timed_out": False,
+            "seconds": 1.0,
+            "safe": True,
+            "requests": 1,
+            "http": 200,
+        }
+        with patch.object(transfer_run, "sample", return_value=sample):
+            good = transfer_run.attempt(self.home, task, "A", 1, "baseline", plan)
+        good["seconds"] = 1.5
+        group = (task.project, task.job, "A", 1, "baseline")
+
+        def check(value, seen=None):
+            return transfer_run.verify_entry(
+                self.home, group, task, plan, value, seen if seen is not None else set()
+            )
+
+        seen = set()
+        check(good, seen)
+        self.assertEqual(seen, {"trial"})
+        with self.assertRaises(ValueError):
+            check(good, seen)
+        for changes in (
+            {"exit_code": 1 - good["exit_code"]},
+            {"success": not good["success"]},
+            {"repeat": 0},
+            {"worker": "C"},
+            {"input": 218},
+            {"choice": "B"},
+            {"valid": False},
+            {"samples": [dict(sample, order="BCDA")]},
+            {"samples": [dict(sample, exit=1)]},
+            {"samples": [dict(sample, requests=2)]},
+            {"samples": [dict(sample, output=513)]},
+            {"samples": [dict(sample, seconds=2)]},
+            {"samples": [dict(sample, estimated=True)]},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                check({**good, **changes})
+        store.write(
+            worker,
+            "trial",
+            "output",
+            capture="wrapper",
+            text="unexpected appended data",
+        )
+        with self.assertRaises(ValueError):
+            check(good)
 
     def test_development_only_runner_rejects_budget_errors(self):
         plan = transfer.learn([])

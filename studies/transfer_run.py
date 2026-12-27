@@ -320,6 +320,81 @@ def attempt(home, task, worker, repeat, arm, plan):
     }
 
 
+def verify_entry(home, scheduled, task, plan, row, seen):
+    """Audit a held-out attempt inside the original, single-use evaluation."""
+    project, job, worker, _repeat, arm = scheduled
+    limits = transfer.budget(arm)
+    records = row["samples"]
+    if (
+        (task.project, task.job) != (project, job)
+        or [row[k] for k in ("project", "job", "worker", "repeat", "arm")]
+        != list(scheduled)
+        or len(records) != limits["samples"]
+        or len(records) != plan["samples"]
+        or any(sum(r[k] for r in records) != row[k] for k in ("input", "output"))
+        or not sum(r["seconds"] for r in records) <= row["seconds"] <= 90
+    ):
+        raise ValueError("transfer allocation mismatch")
+    orders = []
+    expired = False
+    for rec in records:
+        rid = rec["run_id"]
+        if (
+            rid in seen
+            or rec["requests"] != 1
+            or rec["http"] != 200
+            or rec["safe"] is not True
+        ):
+            raise ValueError("invalid or duplicate worker sample")
+        session = audit.stream(home, offline.PROFILES[worker], rid, "wrapper")
+        start = session.rows[0]
+        if (
+            session.incomplete
+            or session.exit_code != rec["exit"]
+            or start["kind"] != "run_start"
+            or session.rows[-1]["kind"] != "run_end"
+            or start["harness_version"] != "transfer-1"
+            or start["data"]["command"][-1] != patches.prompt(task)
+        ):
+            raise ValueError("transfer worker evidence mismatch")
+        timeout = session.exit_code in (124, 137)
+        expired |= timeout
+        if (
+            rec["timed_out"] is not timeout
+            or not 0 <= rec["seconds"] <= limits["seconds"]
+            or any(
+                type(rec[k]) is not int or not 0 < rec[k] <= limits[k]
+                for k in ("input", "output")
+            )
+            or (
+                rec.get("estimated")
+                and (
+                    not timeout or any(rec[k] != limits[k] for k in ("input", "output"))
+                )
+            )
+        ):
+            raise ValueError("unsupported transfer budget")
+        final = session.final
+        ranking = (
+            transfer.order(final["data"].get("text"))
+            if final and session.exit_code == 0
+            else None
+        )
+        if ranking != rec["order"]:
+            raise ValueError("worker ranking mismatch")
+        seen.add(rid)
+        orders.append(ranking)
+    selection = None if expired else transfer.select(task, orders, plan)
+    valid = bool(transfer.combine(orders)) and not expired
+    if (
+        row["choice"] != selection
+        or row["valid"] is not valid
+        or row["timed_out"] is not expired
+        or any(row[k] != v for k, v in patches.verify(task, selection).items())
+    ):
+        raise ValueError("transfer verifier mismatch")
+
+
 def run(base, approval):
     manifest, tasks = open_once(base, approval)
     home = _folder(base)
@@ -337,10 +412,25 @@ def run(base, approval):
             capture.lock(home / f"attempt-{index:04d}.json", entry)
             rows.append(entry)
             print(f"{index}/1080 recorded", flush=True)
-        metrics = transfer.summarize(rows)
-        ids = [item["run_id"] for row in rows for item in row["samples"]]
-        if len(set(ids)) != len(ids) or len(ids) != 1296:
+        # No re-opening or regeneration. Reconcile persisted evidence while the
+        # evaluator still holds its original task objects.
+        schedule = transfer.schedule(tasks)
+        if audit.load(home / "schedule.json") != [list(s) for s in schedule]:
+            raise ValueError("transfer schedule changed during collection")
+        if len(list(home.glob("attempt-*.json"))) != len(schedule):
+            raise ValueError("unexpected attempt files")
+        ids = set()
+        for index, scheduled in enumerate(schedule, 1):
+            _, job, _, _, arm = scheduled
+            recorded = audit.load(home / f"attempt-{index:04d}.json")
+            if recorded != rows[index - 1]:
+                raise ValueError("transfer record changed during collection")
+            verify_entry(
+                home, scheduled, by_key[job], manifest["policies"][arm], recorded, ids
+            )
+        if len(ids) != 1296 or len(list((home / "events").glob("*.jsonl"))) != len(ids):
             raise ValueError("duplicate or missing worker sessions")
+        metrics = transfer.summarize(rows)
         result = {
             "status": "complete",
             "final": True,
