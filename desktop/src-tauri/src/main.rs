@@ -53,6 +53,7 @@ fn engine(payload: Value) -> Result<Value, String> {
             "trial_start" => "Review the current group again and check that Git is available.",
             "check_report" => "No eligible fault. Only a complete, linked report with a zero exit and failed validation qualifies.",
             "probe" => "Could not run this test. Check Docker and the local lab image.",
+            "sandbox_report" | "sandbox_python" => "Check the draft size, then retry once any current sandbox run finishes.",
             "ask" => "Could not answer this question. Check the selected mode and try again.",
             _ => INVALID,
         }

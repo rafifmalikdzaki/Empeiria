@@ -18,6 +18,20 @@ def main():
         sub.add_argument("--agent", required=True)
         sub.add_argument("--run", required=True)
     commands.add_parser("request", help="workbench request on stdin")
+    sandbox = commands.add_parser(
+        "sandbox", help="list exercises or run a sandbox check"
+    )
+    sandbox.add_argument("case", nargs="?", help="exercise identifier")
+    drafts = sandbox.add_mutually_exclusive_group()
+    drafts.add_argument("--stdin", action="store_true", help="read a draft from stdin")
+    drafts.add_argument(
+        "--solution", action="store_true", help="check the bundled repair"
+    )
+    sandbox.add_argument(
+        "--worker-exit",
+        choices=("0", "1", "unknown"),
+        help="simulated worker exit for reports",
+    )
     export = commands.add_parser(
         "export-atif", help="print an ATIF 2.0 projection to stdout"
     )
@@ -89,6 +103,30 @@ def main():
             result = flags.report(
                 args.agent, args.run, parse(bounded_read(sys.stdin.buffer))
             )
+        elif args.command == "sandbox":
+            from sandbox.catalog import CASES
+
+            if not args.case:
+                if args.solution or args.stdin or args.worker_exit:
+                    parser.error("choose an exercise")
+                result = dispatch({"op": "sandbox_cases", "scope": "sandbox"})
+            else:
+                case = CASES[args.case]
+                draft = case.solution if args.solution else case.starter
+                if args.stdin:
+                    draft = sys.stdin.buffer.read(8193).decode("utf-8")
+                req = {"scope": "sandbox", "case": case.id, "source": draft}
+                if case.language == "json":
+                    code = args.worker_exit or "0"
+                    req.update(
+                        op="sandbox_report",
+                        exit_code=None if code == "unknown" else int(code),
+                    )
+                elif args.worker_exit:
+                    parser.error("worker exit applies only to reports")
+                else:
+                    req.update(op="sandbox_python")
+                result = dispatch(req)
         elif args.command == "pin":
             from diagnose import restart
 
@@ -125,6 +163,8 @@ def main():
                 req = {**parse(bounded_read(sys.stdin.buffer)), **req}
             result = dispatch(req)
         print(json.dumps(result, ensure_ascii=True, allow_nan=False))
+        if args.command == "sandbox" and args.case:
+            return 2 if result["exit_code"] is None else result["exit_code"]
     except (
         OSError,
         ValueError,

@@ -79,4 +79,24 @@ class DesktopEngine(PrivateHome):
             {"path": "./something"},
         ):
             self.assertEqual(request({"op": "sample_capture", **bad}).returncode, 2)
+        exercises = request({"op": "sandbox_cases", "scope": "sandbox"})
+        self.assertEqual(exercises.returncode, 0, exercises.stderr)
+        current = json.loads(exercises.stdout)["cases"][0]
+        verdict = request(
+            {
+                "op": "sandbox_report",
+                "scope": "sandbox",
+                "case": current["id"],
+                "source": current["starter"],
+                "exit_code": 0,
+            }
+        )
+        self.assertEqual(verdict.returncode, 0, verdict.stderr)
+        saved = json.loads(verdict.stdout)
+        self.assertEqual(saved["exit_code"], 1)
+        self.assertEqual(len(saved["checks"]), 4)
+        history = request(
+            {"op": "sandbox_history", "scope": "sandbox", "case": current["id"]}
+        )
+        self.assertEqual(json.loads(history.stdout), [saved])
         self.assertEqual(len(list((self.home / "events").glob("*.jsonl"))), 2)

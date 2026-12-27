@@ -27,7 +27,13 @@ function localDemo(): Plugin {
             : "preview"
         if (!samples.has(key)) {
           const home = mkdtempSync(join(temp, "profile-"))
-          const env = { HOME: home, FAULT_LEDGER_HOME: home, PATH: "/usr/bin:/bin", LANG: "C.UTF-8" }
+          const env = {
+            HOME: home,
+            FAULT_LEDGER_HOME: home,
+            PATH: "/usr/bin:/bin",
+            LANG: "C.UTF-8",
+            EMPEIRIA_PREVIEW: "1",
+          }
           execFileSync("/usr/bin/python3", ["-B", "-c", program], { cwd: root, env })
           samples.set(key, env)
         }
@@ -54,7 +60,10 @@ function localDemo(): Plugin {
             if (payload.length > 10_000_000) return reject()
           }
           const data = JSON.parse(payload)
-          if (data.external || ["prepare_case", "probe", "trial_start"].includes(data.op))
+          if (
+            data.external ||
+            ["prepare_case", "probe", "trial_start", "sandbox_python"].includes(data.op)
+          )
             return reject()
           const proc = spawn("/usr/bin/python3", ["-B", "empeiria.py", "request"], {
             cwd: root,

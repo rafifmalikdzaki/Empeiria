@@ -15,7 +15,7 @@ from . import atif, inspector, runs, store
 from .inputs import parse
 from .redact import clean
 
-SCOPES = ("personal", "example", "lab", "pilot", "capture")
+SCOPES = ("personal", "example", "lab", "pilot", "capture", "sandbox")
 
 
 @contextmanager
@@ -186,6 +186,14 @@ def _session(action, req, run):
 
 def _dispatch(req, collection):
     action = req["op"]
+    if (
+        collection == "sandbox"
+        and isinstance(action, str)
+        and action.startswith("sandbox_")
+    ):
+        from sandbox import sessions
+
+        return sessions.dispatch(req)
     if collection == "example" and action not in ("list", "inspect", "ask"):
         raise ValueError("read-only example")
     if action == "list":
