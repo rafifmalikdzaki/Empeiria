@@ -1,4 +1,6 @@
 import json, os, subprocess, sys, tempfile, unittest
+import hashlib
+import stat
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 HERE = Path(__file__).with_name("faultrec.py")
@@ -18,6 +20,104 @@ class Recorder(unittest.TestCase):
     def hook(self, agent, **event):
         r = self.call("hook", "--agent", agent, data=event)
         self.assertEqual((r.returncode, r.stdout), (0, "")); return self.rows()[-1]
+
+    def test_only_explicit_hook_evidence_sets_status(self):
+        samples = [
+            ({"exit_code": False}, "unknown"),
+            ({"exitCode": True}, "unknown"),
+            ({"message": "expected exit code 0"}, "unknown"),
+            ("They claim exit code 0", "unknown"),
+            ("Exit code 0 might be possible", "unknown"),
+            ({"is_error": "false"}, "unknown"),
+            ({"exit_code": -9}, "error"),
+            ({"isError": True, "exit_code": 0}, "error"),
+            ("Exit code: 1\nfailed", "error"),
+        ]
+        for result, expected in samples:
+            with self.subTest(result=result):
+                row = self.hook("demo", session_id="status", hook_event_name="PostToolUse",
+                                tool_response=result)
+                self.assertEqual(row["status"], expected)
+
+    def test_event_rejects_invalid_input_without_echoing_it(self):
+        base = {"agent": "test", "run_id": "safe", "kind": "check"}
+        for patch in ({"agent": None}, {"agent": ""}, {"run_id": []},
+                      {"run_id": "  "}, {"run_id": "a\0b"}, {"data": []},
+                      {"status": "token=FAKE_TEST_VALUE"}, {"kind": "token=FAKE_TEST_VALUE"},
+                      {"data": {"n": float("nan")}}):
+            with self.subTest(patch=patch):
+                result = self.call("event", data={**base, **patch})
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn("FAKE_TEST_VALUE", result.stderr + result.stdout)
+        self.assertEqual(self.rows(), [])
+
+    def test_neutral_data_can_contain_envelope_field_names(self):
+        data = {"agent": "inner", "status": "reported", "capture": "arbitrary",
+                "run_id": "subtask", "kind": "tool"}
+        r = self.call("event", data={"agent": "external", "run_id": "outer",
+                                    "kind": "message", "data": data})
+        self.assertEqual(r.returncode, 0)
+        row, = self.rows()
+        self.assertEqual((row["run_id"], row["capture"], row["data"]), ("outer", "event", data))
+
+    def test_redaction_covers_metadata_arguments_and_free_text(self):
+        self.env.update(FAULT_RUN_ID="token=FAKE_PARENT", HARNESS_VERSION="password=FAKE_BUILD")
+        sample = {"agent": "api_key=FAKE_AGENT", "run_id": "secret=FAKE_RUN",
+                  "kind": "output", "data": {
+                      "command": ["program", "--token", "FAKE_ARG", "--debug"],
+                      "nested": [{"accessToken": "FAKE_CAMEL", "prompt_tokens": 17}],
+                      "line": "password='FAKE_SPACE value' --api-key FAKE_FLAG",
+                      "auth": "Authorization: Basic FAKE_BASIC",
+                      "url": "https://user:FAKE_URL@example.invalid/page",
+                      "token=FAKE_KEY": "label"}}
+        self.assertEqual(self.call("event", data=sample).returncode, 0)
+        row, = self.rows()
+        self.assertNotIn("FAKE_", json.dumps(row))
+        self.assertEqual(row["data"]["nested"][0]["prompt_tokens"], 17)
+        self.assertEqual(row["data"]["command"][-1], "--debug")
+
+    def test_path_traversal_and_private_file_modes(self):
+        row = {"agent": "../agent", "run_id": "/../../outside", "kind": "message"}
+        self.assertEqual(self.call("event", data=row).returncode, 0)
+        events = self.home / "events"
+        path, = events.iterdir()
+        self.assertRegex(path.name, r"^[a-f0-9]{24}\.jsonl$")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(events.stat().st_mode), 0o700)
+
+    def test_event_refuses_linked_files_and_directories(self):
+        data = {"agent": "a", "run_id": "r", "kind": "message"}
+        name = hashlib.sha256(b"a\0r").hexdigest()[:24] + ".jsonl"
+        for link in ("home", "parent", "events", "file", "hardlink"):
+            with self.subTest(link=link), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                other = root / "outside"
+                other.mkdir()
+                dest = other / name
+                dest.write_text("untouched")
+                dest.chmod(0o600)
+                ledger = root / "ledger"
+                if link == "home":
+                    ledger.symlink_to(other, target_is_directory=True)
+                elif link == "parent":
+                    ledger.symlink_to(other, target_is_directory=True)
+                    ledger = ledger / "child"
+                else:
+                    ledger.mkdir()
+                    events = ledger / "events"
+                    if link == "events":
+                        events.symlink_to(other, target_is_directory=True)
+                    else:
+                        events.mkdir()
+                        if link == "file":
+                            (events / name).symlink_to(dest)
+                        else:
+                            os.link(dest, events / name)
+                self.env["FAULT_LEDGER_HOME"] = str(ledger)
+                result = self.call("event", data=data)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(list(other.iterdir()), [dest])
+                self.assertEqual(dest.read_text(), "untouched")
 
     def test_same_failure_from_four_agents_looks_the_same(self):
         cases = {

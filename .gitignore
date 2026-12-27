@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.coverage
+.env
+.env.*
+.fault-ledger/
+*.jsonl
+trajectory.json
+*.atif.tar.zst
