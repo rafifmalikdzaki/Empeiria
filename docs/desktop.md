@@ -21,11 +21,13 @@ npm ci --no-audit --no-fund --ignore-scripts
 npm run tauri -- dev
 ```
 
-For a production build from that directory, run the following command.
+For a production build from that directory, use the release script. It needs cached npm and Cargo dependencies and GNU `ar`. It runs the Tauri build offline, [remaps Rust source paths](https://doc.rust-lang.org/rustc/command-line-arguments.html#--remap-path-prefix-remap-source-paths-in-output) and checks the executable and decompressed Debian members for local build paths. It also compares the packed binary with the standalone build after accounting for Tauri’s bundle marker. The script exits nonzero on a failed check. Do not distribute outputs from a failed build.
 
 ```sh
-npm run tauri -- build --bundles deb
+python3 -B scripts/release.py
 ```
+
+A direct Tauri build can include the compiler’s home directory in code locations, even in a stripped executable. The script uses [encoded Cargo flags](https://doc.rust-lang.org/cargo/reference/environment-variables.html) to support paths that contain spaces. It does not sign an installer or guarantee that every sensitive string is absent.
 
 The executable is `src-tauri/target/release/empeiria`. The Debian archive is under `src-tauri/target/release/bundle/deb/`. The executable embeds the analysis source but still uses the host’s Python, GTK, WebKitGTK and system libraries. Git is required for optional harness trials. The lab needs Docker and an existing local `python:3.12-slim` image. It never pulls one.
 
