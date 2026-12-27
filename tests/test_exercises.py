@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from diagnose import replay
 from diagnose.examples import CASES
+from faultbook import store
 from ledger import journal
 from teach import exercises
 from tests.support import PrivateHome
@@ -15,9 +16,9 @@ class Exercises(PrivateHome):
             patch(
                 "diagnose.replay.execute",
                 side_effect=[
-                    {"exit_code": 0, "output": "ok"},
-                    {"exit_code": 1, "output": "unexpected result"},
-                    {"exit_code": 0, "output": "ok"},
+                    {"exit_code": 0, "process_exit": 0, "output": "ok"},
+                    {"exit_code": 1, "process_exit": 0, "output": "unexpected result"},
+                    {"exit_code": 0, "process_exit": 0, "output": "ok"},
                 ]
                 * 3,
             ),
@@ -47,7 +48,11 @@ class Exercises(PrivateHome):
             exercises.probe(key, "me", "__import__")
         with patch(
             "diagnose.replay.execute",
-            return_value={"exit_code": 1, "output": "unexpected result"},
+            return_value={
+                "exit_code": 1,
+                "process_exit": 0,
+                "output": "unexpected result",
+            },
         ):
             after = exercises.probe(key, "me", 0)
         self.assertEqual(after["step"], "reflect")
@@ -69,6 +74,39 @@ class Exercises(PrivateHome):
         self.assertFalse(exercises.list_cases("me"))
         with self.assertRaises(ValueError):
             exercises.open_case(one["fault_id"], "me")
+
+    def test_missing_passing_trial_invalidates_exercise_and_allows_recovery(self):
+        one = self.case("price")
+        path = self.home / "events" / store.filename("practice", one["run_id"])
+        lines = path.read_text().splitlines(keepends=True)
+        missing = one["trials"][-1]["event_id"]
+        path.write_text("".join(s for s in lines if missing not in s))
+        self.assertFalse(exercises.list_cases("me"))
+        self.assertIn("price", exercises.missing())
+        with self.assertRaises(ValueError):
+            exercises.submit(one["fault_id"], "me", "x", "y", "z")
+        self.assertFalse(journal.latest("answers"))
+
+    def test_duplicate_trial_or_inconsistent_summary_excluded(self):
+        one = self.case("price")
+        two = self.case("window")
+        journal.add(
+            "replays", one["fault_id"], dict(one, before=replay.rate([False] * 3))
+        )
+        trials = list(two["trials"])
+        trials[3] = dict(trials[0])
+        journal.add("replays", two["fault_id"], dict(two, trials=trials))
+        self.assertFalse(exercises.list_cases("me"))
+
+    def test_unique_by_registered_case_and_skip_unrelated_damage(self):
+        self.case("price")
+        self.case("price")
+        case = self.case("window")
+        path = self.home / "events" / store.filename("practice", case["run_id"])
+        path.write_text("")
+        self.assertEqual(len(exercises.list_cases("me")), 1)
+        self.assertIn("window", exercises.missing())
+        self.assertNotIn("price", exercises.missing())
 
     def test_redact_local_answers(self):
         key = self.case("price")["fault_id"]

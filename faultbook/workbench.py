@@ -290,12 +290,7 @@ def _dispatch(req, collection):
     if collection == "lab":
         who = req.get("who", "learner")
         if action == "case_ids":
-            return [
-                name
-                for name in replay.CASES
-                if name
-                not in {r["case"] for r in journal.latest("replays") if r["supported"]}
-            ]
+            return exercises.missing()
         if action == "cases":
             return exercises.list_cases(who)
         if action == "start_case":

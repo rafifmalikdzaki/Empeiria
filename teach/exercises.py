@@ -8,6 +8,64 @@ from faultbook import runs
 from ledger import journal, labels, library
 
 
+def _verified(data, fault, case):
+    """Require a complete matched trace, including the passing controls."""
+    config = data["manifest"]
+    replay.container_command(config["image"])
+    if (
+        not data["supported"]
+        or data["status"] != "fix verified"
+        or replay.manifest(case, config["image"]) != config
+        or data["run_id"] != fault["run"]["session_id"]
+        or fault["run"]["agent"] != "practice"
+        or fault["cause"]["hypothesis"] != case.cause
+        or fault["working_fix"] != case.working
+    ):
+        return False
+    run = runs.read(data["run_id"], "practice")
+    trials = data["trials"]
+    n, remainder = divmod(len(trials), 3)
+    if (
+        remainder
+        or not 3 <= n <= 10
+        or run.incomplete
+        or run.exit_code != 1
+        or len(run.rows) != len(trials) + 2
+        or run.rows[0]["kind"] != "run_start"
+        or run.rows[0]["data"]["checkpoint"] != config
+        or run.rows[0]["data"]["example"] != data["case"]
+        or run.rows[-1]["kind"] != "run_end"
+        or fault["evidence"][0]["event_id"] != trials[1]["event_id"]
+    ):
+        return False
+
+    expected = replay.compare([True] * n, [False] * n, [True] * n)
+    if any(data[key] != value for key, value in expected.items()):
+        return False
+    for i, (trial, row) in enumerate(zip(trials, run.rows[1:-1])):
+        phase = ("before", "after", "fixed")[i % 3]
+        code = 1 if phase == "after" else 0
+        if (
+            row["kind"] != "check"
+            or row["status"] != ("error" if code else "ok")
+            or trial["event_id"] != row["event_id"]
+            or trial["time"] != row["time"]
+            or trial["output"] != row["data"]["text"]
+            or trial["phase"] != phase
+            or trial["repeat"] != i // 3 + 1
+            or type(trial["exit_code"]) is not int
+            or trial["exit_code"] != code
+            or type(trial["process_exit"]) is not int
+            or trial["process_exit"] != 0
+            or any(
+                trial[k] != row["data"][k]
+                for k in ("phase", "repeat", "exit_code", "process_exit")
+            )
+        ):
+            return False
+    return True
+
+
 def _available():
     valid = {
         r["fault_id"]: r
@@ -15,23 +73,25 @@ def _available():
         if r["status"] == "fix verified" and r["cause"]["tested_by_replay"]
     }
     available = {}
+    seen = set()
     for data in journal.latest("replays"):
-        key = data["fault_id"]
-        case = CASES.get(data["case"])
-        if not case or not data["supported"] or key not in valid:
+        try:
+            key = data["fault_id"]
+            name = data["case"]
+            if name in seen or name not in CASES or key not in valid:
+                continue
+            if _verified(data, valid[key], CASES[name]):
+                available[key] = data
+                seen.add(name)
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
+            # A stale reference must not authorize a reveal or hide other cases.
             continue
-        if replay.manifest(case, data["manifest"]["image"]) != data["manifest"]:
-            continue
-        if data["run_id"] != valid[key]["run"]["session_id"]:
-            continue
-        by_phase = [
-            [t["exit_code"] == 0 for t in data["trials"] if t["phase"] == phase]
-            for phase in ("before", "after", "fixed")
-        ]
-        if not replay.compare(*by_phase)["supported"]:
-            continue
-        available[key] = data
     return available
+
+
+def missing():
+    verified = {r["case"] for r in _available().values()}
+    return [name for name in CASES if name not in verified]
 
 
 def _get(key):
