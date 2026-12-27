@@ -7,6 +7,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -109,7 +110,38 @@ class Driver:
                 )
 
 
-def check(driver, args):
+def trial_fixture(ledger):
+    """Only synthetic, newly created data in the disposable desktop profile."""
+    fixture = """
+from faultbook import store, runs
+from improve import trials
+for index in range(3):
+    run = f"worker-{index}"
+    task = f"generated-{index}"
+    store.write("fixture",run,"run_start",capture="wrapper")
+    store.write("fixture",run,"message",capture="wrapper",role="final",text="missing status")
+    store.write("fixture",run,"run_end","ok",capture="wrapper",exit_code=0)
+    store.write("task",task,"check","error",text="expected 3, observed 1")
+    store.write("task",task,"message",role="final",text="missing status",source_run=run)
+    trials.record_invalid(runs.read(task,"task"))
+print(trials.plans()[0]["group"])
+    """
+    return subprocess.run(
+        [sys.executable, "-B", "-c", fixture],
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(ledger.parent),
+            "FAULT_LEDGER_HOME": str(ledger),
+        },
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    ).stdout.strip()
+
+
+def check(driver, args, ledger):
     driver.visible("Run timeline")
     driver.visible("Local workspace")
     if args.trace:
@@ -137,8 +169,27 @@ def check(driver, args):
     driver.visible("Your labels")
     driver.button("Studies")
     driver.visible("Capture study")
+    group = trial_fixture(ledger) if args.trial else None
     driver.button("Harness")
     driver.visible("Release safeguards")
+    if group:
+        driver.visible("3 linked reports")
+        driver.button("Review proposal")
+        driver.visible("Approve and test")
+        assert driver.js(
+            "return document.querySelector('[role=dialog] button.primary').disabled"
+        )
+        driver.fill('input[aria-label="Confirm evidence group"]', group)
+        driver.button("Approve and test")
+        driver.visible("Passed local checks", timeout=30)
+        driver.visible("False accepts")
+        driver.visible("Roll back in the recording workspace")
+        trial = ledger / "review/edits.jsonl"
+        rows = [json.loads(line) for line in trial.read_text().splitlines()]
+        assert len(rows) == 2 and rows[-1]["result"]["released"] is False
+        assert len(rows[-1]["conditions"]) == 4
+        assert rows[-1]["component"] == "checks"
+        assert rows[-1]["group"] == group
     driver.button("Practice")
     driver.visible("Diagnosis practice")
     if args.lab:
@@ -164,6 +215,11 @@ def check(driver, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument(
+        "--trial",
+        action="store_true",
+        help="Run an isolated report check on three generated fixtures",
+    )
     parser.add_argument(
         "--trace", type=Path, help="Optional single 21-event wrapper smoke fixture"
     )
@@ -247,7 +303,7 @@ def main():
                 },
             )
             driver.url += "/session/" + result["sessionId"]
-            check(driver, args)
+            check(driver, args, ledger)
         finally:
             if proc.poll() is None:
                 os.killpg(proc.pid, signal.SIGTERM)
