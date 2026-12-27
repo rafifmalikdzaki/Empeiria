@@ -287,6 +287,27 @@ def _dispatch(req, collection):
         return library.revise(req["key"], req["version"], req["changes"])
     if action == "replay":
         return replay.inspect(req["key"])
+    if action in ("plans", "check_report", "trial_start") and collection in (
+        "personal",
+        "pilot",
+        "capture",
+    ):
+        from improve import trials
+
+        if action == "plans":
+            return trials.plans()
+        if collection != "personal" and not _report(collection)["complete"]:
+            raise ValueError("finish collection first")
+        if action == "check_report":
+            return trials.record_invalid(runs.read(req["run_id"], "task"))
+        if (
+            req.keys() - {"op", "who", "scope", "group", "proof", "confirmation"}
+            or not isinstance(req.get("proof"), str)
+            or not req.get("group")
+            or req.get("confirmation") != req["group"]
+        ):
+            raise ValueError("explicit group confirmation required")
+        return trials.execute(req["group"], req["who"], reviewed=req["proof"])
     if action == "edits":
         return journal.latest("edits")
     if action == "studies" and collection == "personal":

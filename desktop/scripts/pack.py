@@ -23,6 +23,7 @@ FILES = {
     "detect": ["flags", "reviewer", "rules", "scoring"],
     "ledger": ["journal", "labels", "library", "batches"],
     "diagnose": ["examples", "replay"],
+    "improve": ["checks", "gate", "trials"],
     "teach": ["exercises"],
     "adapters": ["notes", "provider", "streams"],
 }

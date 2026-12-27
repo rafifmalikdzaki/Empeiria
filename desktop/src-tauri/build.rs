@@ -9,6 +9,7 @@ fn main() {
         "../../detect",
         "../../adapters",
         "../../teach",
+        "../../improve",
         "../../ledger",
         "../../diagnose",
     ] {

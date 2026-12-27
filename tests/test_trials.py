@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from faultbook import runs
+from faultbook.workbench import dispatch
 from improve import checks, trials
 from ledger import journal, library
 from tests.support import PrivateHome
@@ -83,6 +84,64 @@ class Trial(PrivateHome):
         )
         with self.assertRaises(ValueError):
             trials.rollback(edit["edit_id"])
+
+    def test_desktop_collects_only_linked_invalid_reports_and_requires_fresh_approval(
+        self,
+    ):
+        for i in range(3):
+            task = self.linked(i)
+            saved = dispatch({"op": "check_report", "run_id": task.run_id})
+            self.assertEqual(saved["source_task"], task.run_id)
+            (draft,) = dispatch({"op": "plans"})
+            self.assertEqual(draft["ready"], i == 2)
+            self.assertEqual(len(draft["references"]), i + 1)
+        self.assertFalse(journal.rows("edits"))
+        self.assertFalse((self.home / "study").exists())
+        group = draft["group"]
+        proof = draft["proof"]
+        request = {
+            "op": "trial_start",
+            "who": "tester",
+            "group": group,
+            "proof": proof,
+            "confirmation": group,
+        }
+        for bad in (
+            {"confirmation": ""},
+            {"who": ""},
+            {"proof": "stale"},
+            {"scope": "lab"},
+            {"scope": "example"},
+            {"component": "permissions"},
+            {"command": "exit 0"},
+        ):
+            with self.assertRaises(ValueError):
+                dispatch({**request, **bad})
+        self.assertFalse(journal.rows("edits"))
+        first = library.active()[0]
+        library.revise(first["fault_id"], first["version"], {"severity": "normal"})
+        with self.assertRaises(ValueError):
+            dispatch(request)
+        self.assertFalse((self.home / "study").exists())
+        (plan,) = dispatch({"op": "plans"})
+        result = dispatch({**request, "proof": plan["proof"]})
+        self.assertEqual(result["approved_by"], "tester")
+        self.assertFalse(result["result"]["released"])
+        self.assertEqual(result["version"], 2)
+        self.assertEqual(len(result["conditions"]), 4)
+        self.assertEqual(
+            (self.home / "study" / result["edit_id"] / checks.TARGET).read_text(),
+            checks.STRICT,
+        )
+        with self.assertRaises(ValueError):
+            dispatch({"op": "merge", "key": result["edit_id"]})
+
+    def test_no_activity_in_studies_before_collection_finishes(self):
+        for scope in ("capture", "pilot"):
+            for op in ("trial_start", "check_report"):
+                with self.assertRaises(ValueError):
+                    dispatch({"op": op, "scope": scope})
+        self.assertFalse(self.home.exists())
 
     def test_never_discards_failed_observation(self):
         with patch.object(checks, "exercise", side_effect=OSError("not available")):

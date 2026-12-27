@@ -121,9 +121,49 @@ def _workspace(key):
         return base.absolute() / "study" / key
 
 
-def execute(group_id, approved_by):
+def _draft(group_id, group):
+    references = [
+        {
+            "fault_id": f["fault_id"],
+            "agent": f["run"]["agent"],
+            "run_id": f["run"]["session_id"],
+            "event": f["evidence"][0]["event_id"],
+            "version": f["version"],
+        }
+        for f in group
+    ]
+    proof = {
+        "group": group_id,
+        "references": references,
+        "limits": asdict(gate.Limits()),
+        "candidate": hashlib.sha256(checks.STRICT.encode()).hexdigest(),
+        "parent": hashlib.sha256(checks.BASELINE.encode()).hexdigest(),
+    }
+    return {
+        **proof,
+        "ready": len({r["fault_id"] for r in references}) >= 3
+        or any(f.get("severity") == "severe" for f in group),
+        "proof": hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest(),
+    }
+
+
+def plans():
+    """A preview does not run an editor, claim approval or create a branch."""
+    grouped = {}
+    for fault in library.active():
+        grouped.setdefault(fault["group_id"], []).append(fault)
+    return [
+        _draft(key, group)
+        for key, group in grouped.items()
+        if all(SOURCE in f["found_by"] and f.get("source_task") for f in group)
+    ]
+
+
+def execute(group_id, approved_by, *, reviewed=None):
     who = labels.reviewer(approved_by)
     group = [f for f in library.active() if f["group_id"] == group_id]
+    if reviewed is not None and _draft(group_id, group)["proof"] != reviewed:
+        raise ValueError("stale approval")
     proposal = gate.propose(group, who, "pending")
     refs = editor_input(group)
     prior = [

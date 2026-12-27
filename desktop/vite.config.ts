@@ -54,7 +54,7 @@ function localDemo(): Plugin {
             if (payload.length > 10_000_000) return reject()
           }
           const data = JSON.parse(payload)
-          if (data.external || ["prepare_case", "probe"].includes(data.op)) return reject()
+          if (data.external || ["prepare_case", "probe", "trial_start"].includes(data.op)) return reject()
           const proc = spawn("/usr/bin/python3", ["-B", "empeiria.py", "request"], {
             cwd: root,
             env: example(req.headers["x-example-workspace"]),
