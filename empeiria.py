@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import subprocess
 import sys
 
 from detect import flags
@@ -40,6 +41,15 @@ def main():
             sub.add_argument("other")
     commands.add_parser("replay").add_argument("key")
     commands.add_parser("prepare-lab")
+    commands.add_parser(
+        "report-fault", help="verify a linked task report"
+    ).add_argument("task")
+    trial = commands.add_parser(
+        "trial", help="test the approved report check on an isolated branch"
+    )
+    trial.add_argument("group_id")
+    trial.add_argument("--approved-by", required=True)
+    commands.add_parser("rollback").add_argument("edit_id")
     args = parser.parse_args()
     if args.command == "mcp":
         flags.serve(args.agent, args.run)
@@ -52,12 +62,20 @@ def main():
                 args.agent, args.run, parse(bounded_read(sys.stdin.buffer))
             )
         elif args.command == "prepare-lab":
-            from diagnose.examples import CASES
-
             result = [
                 dispatch({"op": "prepare_case", "scope": "lab", "case": k})
-                for k in CASES
+                for k in dispatch({"op": "case_ids", "scope": "lab"})
             ]
+        elif args.command in ("report-fault", "trial", "rollback"):
+            from faultbook import runs
+            from improve import trials
+
+            if args.command == "report-fault":
+                result = trials.record_invalid(runs.read(args.task, "task"))
+            elif args.command == "trial":
+                result = trials.execute(args.group_id, args.approved_by)
+            else:
+                result = trials.rollback(args.edit_id)
         else:
             req = dict(vars(args))
             req["op"] = req.pop("command")
@@ -69,7 +87,15 @@ def main():
                 req = {**parse(bounded_read(sys.stdin.buffer)), **req}
             result = dispatch(req)
         print(json.dumps(result, ensure_ascii=True, allow_nan=False))
-    except (OSError, ValueError, KeyError, TypeError, RecursionError, OverflowError):
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        RecursionError,
+        OverflowError,
+        subprocess.SubprocessError,
+    ):
         print(
             "Empeiria could not process the request. Check the input and local ledger.",
             file=sys.stderr,
