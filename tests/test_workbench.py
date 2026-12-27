@@ -26,6 +26,30 @@ class Workbench(PrivateHome):
         self.send("message", role="final", text="15")
         self.send("run_end", "ok", capture="wrapper", exit_code=0)
 
+    def test_desktop_never_opens_sealed_seed_or_private_attempts(self):
+        self.assertEqual(dispatch({"op": "studies"})["transfer"]["status"], "planned")
+        folder = self.home / "study" / "transfer"
+        folder.mkdir(parents=True, mode=0o700)
+        (folder / "seed.json").write_text("private value")
+        (folder / "freeze.json").write_text("private value")
+
+        def info():
+            return dispatch({"op": "studies"})["transfer"]
+
+        self.assertEqual(info(), {"complete": False, "status": "frozen", "attempts": 0})
+        (folder / "opened.json").write_text("private value")
+        (folder / "attempt-0001.json").write_text("private value")
+        self.assertEqual(
+            info(), {"complete": False, "status": "running", "attempts": 1}
+        )
+        (folder / "aborted.json").write_text("private value")
+        self.assertEqual(info()["status"], "aborted")
+        (folder / "completion.json").symlink_to(folder / "seed.json")
+        with self.assertRaises((OSError, ValueError)):
+            info()
+        with self.assertRaises(ValueError):
+            dispatch({"op": "list", "scope": "transfer"})
+
     def test_no_record_real_or_demo(self):
         self.assertEqual(dispatch({"op": "list"})["runs"], [])
         example = dispatch({"op": "inspect", "scope": "example", "run_id": "example"})

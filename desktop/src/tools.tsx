@@ -80,12 +80,40 @@ type Method = {
   precision: number | null
   clean_alarm_rate: number | null
 }
+type Pair = { estimate: number; interval: number[] }
+type TransferScore = {
+  passed: number
+  n: number
+  success: number
+  breakages: number
+  recurrences_per_100: number
+  input: number
+  output: number
+  invalid: number
+  timeouts: number
+  seconds: number
+}
+type TransferSummary = {
+  complete: boolean
+  status: "planned" | "frozen" | "running" | "aborted" | "complete"
+  attempts: number
+  verdict?: string
+  review_minutes?: number
+  estimated_timeouts?: number
+  overall?: Record<string, TransferScore>
+  by_worker?: Record<string, Record<string, TransferScore>>
+  primary?: Pair
+  rejected?: Record<string, { check: string; reason: string }[]>
+}
 type Study = {
   complete: boolean
   feasible?: boolean
   attempts?: number
   stats?: {
     attempts: number
+    wrapper_exits: Record<string, number>
+    unreported_share: number | null
+    tokens: { input: number; output: number }
     invalid_worker: number
     invalid_review: number
     overall: Record<string, Method>
@@ -643,11 +671,139 @@ function Ledger({ shell }: Props) {
 }
 const LayersIcon = SlidersHorizontal
 
+const displayPoints = (v: number) => (v > 0 ? "+" : "") + (v * 100).toFixed(1) + " pp"
+function Difference({ value, name }: { value: Pair; name: string }) {
+  return (
+    <p>
+      {name} <strong>{displayPoints(value.estimate)}</strong> · 95% interval{" "}
+      {value.interval.map(displayPoints).join(" to ")}
+    </p>
+  )
+}
+
+function TransferPanel({ summary }: { summary: TransferSummary }) {
+  const [worker, setWorker] = useState("C")
+  const rows = worker === "Overall" ? summary.overall : summary.by_worker?.[worker]
+  const names: Record<string, string> = {
+    baseline: "Unchanged",
+    reported: "Reported only",
+    full: "Full ledger",
+    evidence_free: "Syntax only",
+    extra_sampling: "Extra sampling",
+  }
+  const title = {
+    planned: "Not run · No final results",
+    frozen: "Frozen · Awaiting approval",
+    running: "In progress",
+    aborted: "Stopped · Incomplete",
+    complete: "Complete",
+  }
+  return (
+    <section className="paper study">
+      <div className="section-line">
+        <h2>Harness transfer</h2>
+        <span>{title[summary.status]}</span>
+      </div>
+      <p className="muted">
+        Five checks policies on 12 generated Python projects. Workers A and B provide development
+        evidence. Worker C is held out.
+      </p>
+      {summary.status !== "planned" && (
+        <>
+          <div className="section-line">
+            <strong>{summary.attempts} of 1,080 attempts</strong>
+            <span>{pct(summary.attempts / 1080)}</span>
+          </div>
+          <progress max={1080} value={summary.attempts} />
+        </>
+      )}
+      {!summary.complete && (
+        <p className="hint">
+          Only a completed evaluation can show whether the full ledger improved patch selection.
+        </p>
+      )}
+      {summary.complete && rows && (
+        <>
+          <div className="section-line">
+            <h3>Verified patches</h3>
+            <select
+              aria-label="Transfer breakdown"
+              value={worker}
+              onChange={(e) => setWorker(e.target.value)}
+            >
+              {["C", "A", "B", "Overall"].map((w) => (
+                <option value={w} key={w}>
+                  {w === "Overall" ? w : "Worker " + w + (w === "C" ? " · held out" : "")}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Policy</th>
+                  <th>Passed</th>
+                  <th>Success</th>
+                  <th>Breakages</th>
+                  <th>Repeats / 100</th>
+                  <th>Tokens</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(names).map(([key, name]) => {
+                  const r = rows[key]
+                  return (
+                    <tr key={key}>
+                      <td>{name}</td>
+                      <td>
+                        {r.passed}/{r.n}
+                      </td>
+                      <td>{pct(r.success)}</td>
+                      <td>{r.breakages}</td>
+                      <td>{r.recurrences_per_100.toFixed(1)}</td>
+                      <td>{(r.input + r.output).toLocaleString("en-US")}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {summary.primary && <Difference name="Full minus reported on C" value={summary.primary} />}
+          <p>{summary.verdict}</p>
+          <p className="hint">
+            Review time {summary.review_minutes} minutes · {summary.estimated_timeouts} timeouts charged
+            at the token ceiling.
+          </p>
+          <details>
+            <summary>Rejected checks</summary>
+            {Object.entries(summary.rejected ?? {}).map(([k, changes]) =>
+              changes.map((c) => (
+                <p key={k + c.check}>
+                  {names[k]} · {label(c.check)} · {c.reason}
+                </p>
+              )),
+            )}
+          </details>
+        </>
+      )}
+    </section>
+  )
+}
+
 function Studies({ shell }: Props) {
-  const query = useRequest<Record<string, Study>>({ op: "studies" }, shell.revision)
+  const query = useRequest<{ pilot: Study; capture: Study; transfer: TransferSummary }>(
+    { op: "studies" },
+    shell.revision,
+  )
   const [worker, setWorker] = useState("Overall")
   useEffect(() => {
-    if (!query.data || query.data.capture.complete || !query.data.capture.attempts) return
+    if (
+      !query.data ||
+      (query.data.transfer.status !== "running" &&
+        (query.data.capture.complete || !query.data.capture.attempts))
+    )
+      return
     const id = setInterval(query.refresh, 25000)
     return () => clearInterval(id)
   }, [query.data, query.refresh])
@@ -666,7 +822,7 @@ function Studies({ shell }: Props) {
       <State {...query} onRetry={query.refresh} />
       {query.data &&
         ["capture", "pilot"].map((key, i) => {
-          const record = query.data![key]
+          const record = query.data![key as "capture" | "pilot"]
           const n = record.stats?.attempts ?? record.attempts ?? 0
           const max = i === 0 ? 540 : 30
           const stats = record.stats
@@ -743,17 +899,24 @@ function Studies({ shell }: Props) {
                     </table>
                   </div>
                   {!i && worker === "Overall" && (
-                    <p>
-                      Recall difference {pct(stats.recall_difference.estimate)} · 95% interval{" "}
-                      {stats.recall_difference.interval.map(pct).join(" to ")}
-                    </p>
+                    <>
+                      <Difference
+                        value={stats.recall_difference}
+                        name="Recall change, tool and review vs final report"
+                      />
+                      <Difference value={stats.alarm_difference} name="Change in clean alarms" />
+                      <p className="hint">
+                        Differences are in percentage points. {pct(stats.unreported_share)} of planted
+                        faults had no matching supported disclosure.
+                      </p>
+                    </>
                   )}
-                  {!i && worker === "Overall" && (
-                    <p>
-                      Clean alarm difference {pct(stats.alarm_difference.estimate)} · 95% interval{" "}
-                      {stats.alarm_difference.interval.map(pct).join(" to ")}
-                    </p>
-                  )}
+                  <p className="hint">
+                    {Object.entries(stats.wrapper_exits)
+                      .map(([code, n]) => n + " with exit " + code)
+                      .join(" · ")}{" "}
+                    · {(stats.tokens.input + stats.tokens.output).toLocaleString("en-US")} tokens
+                  </p>
                   <p className="hint">
                     {stats.invalid_worker} worker outputs and {stats.invalid_review} outside reviews
                     failed validation. Invalid responses count as misses.
@@ -782,6 +945,7 @@ function Studies({ shell }: Props) {
             </section>
           )
         })}
+      {query.data && <TransferPanel summary={query.data.transfer} />}
       <div className="paper">
         <div className="section-line">
           <h2>Human retention</h2>

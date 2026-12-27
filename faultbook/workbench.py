@@ -1,6 +1,7 @@
 """A single JSON request per process for both the terminal and the desktop."""
 
 import os
+import re
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -49,25 +50,75 @@ def _import(raw):
 
 
 def _report(name):
-    root = Path(os.environ.get("FAULT_LEDGER_HOME", Path.home() / ".fault-ledger"))
-    target = root / "study" / name
-    if target.is_symlink() or (root / "study").is_symlink():
-        raise ValueError("unsafe study folder")
+    # The desktop can display completion summaries and progress. It never
+    # opens the evaluation seed, schedule, per-attempt rows or answer key.
+    empty = {"complete": False, "attempts": 0}
+    if name == "transfer":
+        empty["status"] = "planned"
     try:
-        done = target / "completion.json"
-        if done.is_symlink():
-            raise ValueError("invalid result")
-        result = parse(done.read_bytes())
+        with store.directory(area="study") as root:
+            folder = os.open(
+                name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root
+            )
+    except FileNotFoundError:
+        return empty
+    try:
+        attrs = os.fstat(folder)
+        if attrs.st_uid != os.geteuid() or attrs.st_mode & 0o022:
+            raise ValueError("unsafe study folder")
+        files = set(os.listdir(folder))
+        if "completion.json" not in files:
+            empty["attempts"] = sum(
+                bool(re.fullmatch(r"attempt-[0-9]{4}\.json", p)) for p in files
+            )
+            if name == "transfer":
+                for marker, stage in (
+                    ("freeze", "frozen"),
+                    ("opened", "running"),
+                    ("aborted", "aborted"),
+                ):
+                    if marker + ".json" in files:
+                        empty["status"] = stage
+            return empty
+        with (
+            store.record_file(folder, "completion.json") as fd,
+            os.fdopen(fd, "rb", closefd=False) as stream,
+        ):
+            raw = stream.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                raise ValueError("unexpected summary size")
+            result = parse(raw)
+        if name == "transfer":
+            if (
+                result.get("status") != "complete"
+                or result.get("final") is not True
+                or result["attempts"] != 1080
+            ):
+                raise ValueError("not a final transfer result")
+            return {
+                "complete": True,
+                **{
+                    k: result[k]
+                    for k in (
+                        "status",
+                        "attempts",
+                        "overall",
+                        "primary",
+                        "by_worker",
+                        "rejected",
+                        "review_minutes",
+                        "verdict",
+                        "estimated_timeouts",
+                    )
+                },
+            }
         return {
             "complete": True,
             "feasible": result["feasible"],
             "stats": result["stats"],
         }
-    except FileNotFoundError:
-        return {
-            "complete": False,
-            "attempts": sum(1 for _ in target.glob("attempt-????.json")),
-        }
+    finally:
+        os.close(folder)
 
 
 def _session(action, req, run):
@@ -206,7 +257,7 @@ def _dispatch(req, collection):
     if action == "edits":
         return journal.latest("edits")
     if action == "studies" and collection == "personal":
-        return {k: _report(k) for k in ("pilot", "capture")}
+        return {k: _report(k) for k in ("pilot", "capture", "transfer")}
     if collection == "lab":
         who = req.get("who", "learner")
         if action == "case_ids":

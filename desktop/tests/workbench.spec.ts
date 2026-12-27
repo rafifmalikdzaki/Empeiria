@@ -109,6 +109,13 @@ test("works from keyboard and mobile inspector without horizontal scroll", async
     .toBe(true)
 })
 
+test("shows transfer status while the evaluation is sealed", async ({ page }) => {
+  await page.getByRole("button", { name: "Studies", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Harness transfer" })).toBeVisible()
+  await expect(page.getByText(/Not run · No final results/)).toBeVisible()
+  await expect(page.getByRole("button", { name: /launch|run study|unlock/i })).toHaveCount(0)
+})
+
 test("imports a local ATIF session, preserving unknown exit and escaped message text", async ({
   page,
 }) => {
@@ -122,13 +129,11 @@ test("imports a local ATIF session, preserving unknown exit and escaped message 
     ],
   }
   await page.getByRole("button", { name: /Import ATIF/ }).click()
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "example.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(payload)),
-    })
+  await page.locator("input[type=file]").setInputFiles({
+    name: "example.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(payload)),
+  })
   await expect(page.getByText("Imported 1 session")).toBeVisible()
   await expect(page.getByText("Exit unknown")).toBeVisible()
   await expect(page.getByText(/<img onerror=alert/).first()).toBeVisible()
