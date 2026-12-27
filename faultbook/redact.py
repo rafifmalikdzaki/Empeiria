@@ -6,26 +6,28 @@ import re
 LIMIT = 20_000
 MASK = "[REDACTED]"
 # Only match credential names, not counters such as prompt_tokens.
-_CREDENTIAL = r"(?:api[_-]?key|access[_-]?key|token|secret|passw(?:or)?d|authorization|cookie|private[_-]?key)"
+_CREDENTIAL = r"(?:api[_-]?key|access[_-]?key|token|secret|passphrase|passw(?:or)?d|authorization|cookie|private[_-]?key)"
 _SECRET_KEY = re.compile(
-    r"(?i)(?:api[_-]?key|secret|passw|authorization|cookie|private[_-]?key|(?:access|refresh|auth|bearer|session|id|^|[_-])[_-]?token$)"
+    r"(?i)(?:api[_-]?key|access[_-]?key|secret|passw|passphrase|authorization|cookie|private[_-]?key|(?:access|refresh|auth|bearer|session|id|^|[_-])[_-]?token$)"
 )
-# Anchor long identifiers on a word boundary to avoid rescanning a long line
-# at every character. Redact complete quoted values, including embedded spaces.
+# Only start matching an identifier at its left edge. A retry at every
+# hyphen in a long line would take quadratic time.
 _ASSIGNMENT = re.compile(
-    r"""(?ix)
+    rf"""(?ix)
     (?P<prefix>
-        (?<![\w-])(?:[\w-]*"""
-    + _CREDENTIAL
-    + r"""["']?\s*[:=]\s*
-        |--?[\w-]*"""
-    + _CREDENTIAL
-    + r"""\s+)
+        (?<![\w-])(?:[\w-]*{_CREDENTIAL}\\?["']?\s*[:=]\s*
+        |--?[\w-]*{_CREDENTIAL}\s+)
     )
-    (?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"',}]+)
+    (?:
+        \\"[^\r\n]*?(?:\\"|(?=[\r\n]|\Z))
+        |"(?:\\.|[^"\\\r\n])*(?:"|(?=[\r\n]|\Z))
+        |'(?:\\.|[^'\\\r\n])*(?:'|(?=[\r\n]|\Z))
+        |[^\s"',}}]+
+    )
     """
 )
-_AUTH = re.compile(r"(?i)\b(bearer|basic)[ \t]+[^\s\"',}]+")
+_HEADER = re.compile(r"(?i)(\b(?:authorization|cookie)[ \t]*:[ \t]*)[^\r\n]*")
+_AUTH = re.compile(r"(?i)\b(bearer)[ \t]+[^\s\"',}]+")
 _URL = re.compile(r"(?i)((?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://)[^/\s@]+@")
 _TOKEN = re.compile(
     r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[\w]{20,}|AKIA[0-9A-Z]{16})\b"
@@ -39,6 +41,7 @@ def text(value, *, truncate=True):
     value = _PEM.sub(MASK, value)
     if "://" in value:
         value = _URL.sub(r"\1" + MASK + "@", value)
+    value = _HEADER.sub(r"\1" + MASK, value)
     value = _AUTH.sub(r"\1 " + MASK, value)
     if ":" in value or "=" in value or "-" in value:
         value = _ASSIGNMENT.sub(r"\g<prefix>" + MASK, value)

@@ -78,6 +78,22 @@ class Recorder(unittest.TestCase):
         self.assertEqual(row["data"]["nested"][0]["prompt_tokens"], 17)
         self.assertEqual(row["data"]["command"][-1], "--debug")
 
+    def test_redact_credentials_in_logs_even_when_the_line_is_incomplete(self):
+        data = {
+            "command": ["program", "--access-key", "FAKE_ARG"],
+            "access_key": "FAKE_FIELD",
+            "logs": ["passphrase=FAKE_PHRASE", "Cookie: a=one; b=FAKE_COOKIE",
+                     'API_KEY="FAKE_UNTERMINATED', "secret = 'FAKE_BROKEN",
+                     '{"arguments":"{\\"api_key\\": \\"FAKE_ESCAPED\\"}"}',
+                     "basic checks are passing."],
+        }
+        r = self.call("event", data={"agent": "demo", "run_id": "log",
+                                     "kind": "output", "data": data})
+        self.assertEqual(r.returncode, 0)
+        logged = json.dumps(self.rows())
+        self.assertNotIn("FAKE_", logged)
+        self.assertIn("basic checks are passing.", logged)
+
     def test_path_traversal_and_private_file_modes(self):
         row = {"agent": "../agent", "run_id": "/../../outside", "kind": "message"}
         self.assertEqual(self.call("event", data=row).returncode, 0)
