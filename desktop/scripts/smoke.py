@@ -180,17 +180,31 @@ def sandbox(driver, args, ledger):
     driver.visible("4 of 4 passed", timeout=30)
     driver.button("Open timeline")
     driver.visible("6 events")
+    driver.button("Sandbox")
+    driver.button("Scratchpad")
+    driver.visible("JSON tests")
+    driver.fill('input[aria-label="Input 1"]', '"scratch-only"')
+    driver.click('button[aria-label="Run checks"]')
+    driver.visible("1 of 2 passed", timeout=30)
+    driver.visible("scratch-only")
+    driver.fill('input[aria-label="Expected return 1"]', '"scratch-only"')
+    driver.visible("Draft changed")
+    driver.click('button[aria-label="Run checks"]')
+    driver.visible("2 of 2 passed", timeout=30)
+    driver.visible("Different tests")
     traces = list((ledger / "study" / "sandbox" / "events").glob("*.jsonl"))
-    assert len(traces) == 4
+    assert len(traces) == 6
     endings = []
     for trace in traces:
         raw = trace.read_text()
         assert "def solve" not in raw and "All 8 rows verified" not in raw
+        assert "scratch-only" not in raw
         rows = [json.loads(line) for line in raw.splitlines()]
-        assert len([row for row in rows if row["kind"] == "check"]) == 4
+        count = 2 if rows[0]["data"]["case"] == "scratch" else 4
+        assert len([row for row in rows if row["kind"] == "check"]) == count
         assert rows[-1]["kind"] == "run_end"
         endings.append(rows[-1]["data"]["exit_code"])
-    assert sorted(endings) == [0, 0, 1, 1]
+    assert sorted(endings) == [0, 0, 0, 1, 1, 1]
     print(
         "Native report, diff, Docker, evidence prompts and sandbox history passed",
         flush=True,
@@ -283,7 +297,7 @@ def main():
     parser.add_argument(
         "--sandbox",
         action="store_true",
-        help="Use the local pinned image for two disposable Python drafts",
+        help="Use the local pinned image for disposable Python drafts",
     )
     parser.add_argument(
         "--sandbox-shot",

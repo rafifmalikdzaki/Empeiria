@@ -222,3 +222,59 @@ test("asks about the validator through the local composer and follows the origin
   await expect(page.getByText("No final message was captured.")).toHaveCount(0)
   await expect(page.getByText("Sample event 2", { exact: true }).first()).toBeVisible()
 })
+
+test("edits private scratchpad inputs, validates JSON, restores defaults and bounds the test count", async ({
+  page,
+}) => {
+  await openSandbox(page)
+  await button(page, "Scratchpad").click()
+  await expect(page.getByRole("heading", { name: "Scratchpad" })).toBeVisible()
+  await expect(button(page, "Use example fix")).toHaveCount(0)
+  await expect(code(page)).toContainText("def solve(value)")
+  const input = page.getByRole("textbox", { name: "Input 1", exact: true })
+  await expect(input).toHaveValue("[1,2,3]")
+  await input.fill("not-json")
+  await expect(input).toHaveAttribute("aria-invalid", "true")
+  await expect(page.getByText("Enter a JSON value for input 1.")).toBeVisible()
+  await input.fill('{"local":"private-note"}')
+  await expect(input).toHaveAttribute("aria-invalid", "false")
+  await page.getByRole("textbox", { name: "Expected return 1" }).fill("true")
+  await button(page, "Remove test 2").click()
+  await expect(button(page, "Remove test 1")).toBeDisabled()
+  for (let i = 0; i < 5; i++) await button(page, "Add test").click()
+  await expect(button(page, "Add test")).toBeDisabled()
+  await expect(page.getByRole("textbox", { name: "Input 6" })).toBeFocused()
+  await button(page, "Unknown exits").click()
+  await button(page, "Scratchpad").click()
+  await expect(input).toHaveValue('{"local":"private-note"}')
+  await button(page, "Reset draft").click()
+  await expect(input).toHaveValue("[1,2,3]")
+  await expect(page.getByRole("textbox", { name: "Input 3" })).toHaveCount(0)
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    "private-note",
+  )
+  await page.setViewportSize({ width: 320, height: 650 })
+  expect(await page.locator(".sb-private-tests").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+    true,
+  )
+})
+
+test("the editor status line fits Python and the changes view in small desktop windows", async ({
+  page,
+}) => {
+  await openSandbox(page)
+  await button(page, "Unknown exits").click()
+  await expect(code(page)).toContainText("def solve")
+  await button(page, "Use example fix").click()
+  await page.setViewportSize({ width: 860, height: 620 })
+  for (const tab of ["exits.py", "Changes"]) {
+    await page.getByRole("tab", { name: tab }).click()
+    const [lang, cursor, action] = await Promise.all(
+      [".sb-editor-foot>span", ".sb-cursor", ".sb-editor-foot>button"].map((k) =>
+        page.locator(k).boundingBox(),
+      ),
+    )
+    expect(lang!.x + lang!.width + 6).toBeLessThanOrEqual(cursor!.x)
+    expect(cursor!.x + cursor!.width + 6).toBeLessThanOrEqual(action!.x)
+  }
+})

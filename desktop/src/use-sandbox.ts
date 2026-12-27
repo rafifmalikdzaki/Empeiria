@@ -12,7 +12,7 @@ type Exercise = {
   solution: string
   events: string[]
   targets: [number, string][]
-  probes: [string, unknown[], number | boolean][]
+  probes: [string, unknown, unknown][]
 }
 type Catalog = { cases: Exercise[]; image: string }
 export type Check = {
@@ -28,6 +28,8 @@ export type Attempt = Ref & {
   checks: Check[]
   duration_ms: number | null
   source_sha256: string
+  tests_sha256?: string | null
+  returns?: (string | null)[]
   exit_code: Exit
   worker_exit: Exit
   process_exit: number | null
@@ -36,12 +38,35 @@ export type Attempt = Ref & {
   passed: number
   total: number
 }
-type Draft = { source: string; exit: Exit }
+type Example = { input: string; expected: string }
+type Draft = { source: string; exit: Exit; tests: Example[] }
+type Snapshot = { draft: Draft; returns?: Attempt["returns"] }
+function same(a: Draft, b: Draft) {
+  return (
+    a.source === b.source && a.exit === b.exit && JSON.stringify(a.tests) === JSON.stringify(b.tests)
+  )
+}
+function checkFields(tests: Example[]) {
+  for (const [index, row] of tests.entries()) {
+    for (const key of ["input", "expected"] as const) {
+      const text = row[key]
+      const name = (key === "input" ? "input " : "expected return ") + (index + 1)
+      if (new TextEncoder().encode(text).length > 1024)
+        return { index, key, message: "Use at most 1,024 bytes for " + name + "." }
+      try {
+        JSON.parse(text)
+      } catch {
+        return { index, key, message: "Enter a JSON value for " + name + "." }
+      }
+    }
+  }
+}
+
 type Session = {
   draft?: Draft
   selected?: string
   error?: string
-  snapshots?: Record<string, Draft>
+  snapshots?: Record<string, Snapshot>
 }
 
 // Draft text and undo snapshots live only in this window. The ledger provides
@@ -66,12 +91,28 @@ export function useSandbox(active: boolean, revision: number, refresh: () => voi
     revision,
   )
   const current = sessions[id] ?? {}
-  const draft: Draft = current.draft ?? { source: item?.starter ?? "", exit: 0 }
+  const scratch = id === "scratch"
+  const starter: Draft = {
+    source: item?.starter ?? "",
+    exit: 0,
+    tests:
+      scratch && item
+        ? item.probes.map(([, arg, expected]) => ({
+            input: JSON.stringify(arg),
+            expected: JSON.stringify(expected),
+          }))
+        : [],
+  }
+  const draft: Draft = current.draft ?? starter
+  const pristine = same(starter, draft)
+  const problem = checkFields(draft.tests)
   const rows = history.error ? [] : (history.data ?? [])
   const selected = rows.find((r) => r.run_id === current.selected)
   const previous = selected ? rows[rows.indexOf(selected) + 1] : undefined
-  const captured = selected ? current.snapshots?.[selected.run_id] : undefined
-  const changed = !!captured && (captured.source !== draft.source || captured.exit !== draft.exit)
+  const snapshot = selected ? current.snapshots?.[selected.run_id] : undefined
+  const captured = snapshot?.draft
+  const changed = !!captured && !same(captured, draft)
+  const returns = changed ? undefined : snapshot?.returns
   const byteLength = new TextEncoder().encode(draft.source).length
   const invalid =
     byteLength > 8192
@@ -79,7 +120,7 @@ export function useSandbox(active: boolean, revision: number, refresh: () => voi
       : draft.source.includes("\0")
         ? "Remove null characters."
         : ""
-  const disabled = !!running || !!invalid || previewOnly || !item
+  const disabled = !!running || !!invalid || !!problem || previewOnly || !item
   function update(fields: Partial<Session>) {
     setSessions((all) => ({ ...all, [id]: { ...all[id], ...fields } }))
   }
@@ -97,12 +138,15 @@ export function useSandbox(active: boolean, revision: number, refresh: () => voi
         scope: "sandbox",
         case: id,
         source: draft.source,
-        ...(python ? {} : { exit_code: draft.exit }),
+        ...(scratch ? { tests: draft.tests } : python ? {} : { exit_code: draft.exit }),
       })
       const entries = Object.entries(current.snapshots ?? {}).slice(-24)
       update({
         selected: result.run_id,
-        snapshots: { ...Object.fromEntries(entries), [result.run_id]: draft },
+        snapshots: {
+          ...Object.fromEntries(entries),
+          [result.run_id]: { draft, returns: result.returns },
+        },
       })
       refresh()
     } catch (e) {
@@ -118,6 +162,11 @@ export function useSandbox(active: boolean, revision: number, refresh: () => voi
     item,
     catalog,
     draft,
+    starter,
+    pristine,
+    problem,
+    scratch,
+    returns,
     edit,
     selected,
     changed,

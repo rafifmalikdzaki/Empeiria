@@ -16,6 +16,8 @@ import {
   LoaderCircle,
   MessageSquare,
   Play,
+  Plus,
+  X,
   RotateCcw,
   ShieldCheck,
   Undo2,
@@ -114,10 +116,9 @@ function Editor({ model, shell }: Props & { shell: Shell }) {
   const item = model.item!
   const [tab, setTab] = useState("draft")
   const diff = tab === "changes"
-  const isStarter = model.draft.source === item.starter
   function replace(source: string, reset = false) {
     setTab("draft")
-    model.edit(reset ? { source, exit: 0 } : { source })
+    model.edit(reset ? model.starter : { source })
   }
   const FileIcon = model.python ? FileCode2 : Braces
   return (
@@ -139,7 +140,7 @@ function Editor({ model, shell }: Props & { shell: Shell }) {
             <IconButton
               title="Reset draft"
               icon={RotateCcw}
-              disabled={model.running || (isStarter && model.draft.exit === 0)}
+              disabled={model.running || model.pristine}
               onClick={() => replace(item.starter, true)}
             />
           </div>
@@ -156,19 +157,23 @@ function Editor({ model, shell }: Props & { shell: Shell }) {
           </Suspense>
           <div className="sb-editor-foot">
             <span>{model.python ? "Python 3.12" : "JSON"}</span>
-            <button
-              onClick={() => replace(item.solution)}
-              disabled={model.draft.source === item.solution || model.running}
-            >
-              {model.draft.source === item.solution ? (
-                <>
-                  <Check size={15} />
-                  Example fix in use
-                </>
-              ) : (
-                <>Use example fix</>
-              )}
-            </button>
+            {model.scratch ? (
+              <span className="sb-scratch-mode">Private draft</span>
+            ) : (
+              <button
+                onClick={() => replace(item.solution)}
+                disabled={model.draft.source === item.solution || model.running}
+              >
+                {model.draft.source === item.solution ? (
+                  <>
+                    <Check size={15} />
+                    Example fix in use
+                  </>
+                ) : (
+                  <>Use example fix</>
+                )}
+              </button>
+            )}
           </div>
         </Tabs.Content>
       </Tabs.Root>
@@ -191,8 +196,87 @@ function Editor({ model, shell }: Props & { shell: Shell }) {
   )
 }
 
+function PersonalTests({ model }: Props) {
+  const { tests } = model.draft
+  const inputs = useRef<(HTMLInputElement | null)[]>([])
+  function update(index: number, key: "input" | "expected", text: string) {
+    model.edit({ tests: tests.map((row, i) => (i === index ? { ...row, [key]: text } : row)) })
+  }
+  function add() {
+    model.edit({ tests: [...tests, { input: "", expected: "" }] })
+    requestAnimationFrame(() => inputs.current[tests.length]?.focus())
+  }
+  function remove(index: number) {
+    model.edit({ tests: tests.filter((_, i) => i !== index) })
+    requestAnimationFrame(() => inputs.current[Math.min(tests.length - 2, index)]?.focus())
+  }
+  return (
+    <section className="sb-private-tests" aria-label="Custom tests">
+      <div className="sb-label">
+        <h2>JSON tests</h2>
+        <button className="sb-restore" disabled={tests.length >= 6} onClick={add}>
+          <Plus size={15} />
+          Add test
+        </button>
+      </div>
+      <div className="sb-test-row sb-test-head">
+        <span>Input</span>
+        <span>Expected return</span>
+      </div>
+      {tests.map((row, i) => (
+        <div key={i} className="sb-test-row">
+          <span className="sb-num">{i + 1}</span>
+          {(["input", "expected"] as const).map((k) => {
+            const invalid = model.problem?.index === i && model.problem.key === k
+            return (
+              <input
+                key={k}
+                value={row[k]}
+                onChange={(e) => update(i, k, e.target.value)}
+                spellCheck={false}
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                data-1p-ignore
+                aria-label={(k === "input" ? "Input " : "Expected return ") + (i + 1)}
+                aria-invalid={invalid}
+                aria-describedby={invalid ? "bad-test" : undefined}
+                ref={
+                  k === "input"
+                    ? (el) => {
+                        inputs.current[i] = el
+                      }
+                    : undefined
+                }
+              />
+            )
+          })}
+          <IconButton
+            title={"Remove test " + (i + 1)}
+            disabled={tests.length === 1}
+            icon={X}
+            onClick={() => remove(i)}
+          />
+          {model.returns?.[i] != null && (
+            <div className="sb-return">
+              <span>Returned</span>
+              <code>{model.returns[i]}</code>
+            </div>
+          )}
+        </div>
+      ))}
+      {model.problem && (
+        <p className="sb-warning" id="bad-test" role="alert">
+          {model.problem.message}
+        </p>
+      )}
+    </section>
+  )
+}
+
 function Evidence({ model, shell, highlight }: Props & { shell: Shell; highlight?: number | null }) {
   const item = model.item!
+  if (model.scratch) return <PersonalTests model={model} />
   return (
     <section className="sb-evidence">
       <div className="sb-label">
@@ -206,7 +290,7 @@ function Evidence({ model, shell, highlight }: Props & { shell: Shell; highlight
               <span className="sb-num">{i + 1}</span>
               <code>{JSON.stringify(args).replaceAll("null", "None").replaceAll(",", ", ")}</code>
               <code className="sb-expected">
-                {typeof expected === "boolean" ? (expected ? "True" : "False") : expected}
+                {typeof expected === "boolean" ? (expected ? "True" : "False") : String(expected)}
               </code>
             </li>
           ))}
@@ -261,18 +345,21 @@ function Results({ model, shell }: Props & { shell: Shell }) {
   const { selected, previous, preview, item } = model
   const checks = selected?.checks ?? preview.data ?? []
   const passed = checks.filter((c) => c.passed).length
+  const comparable = selected && previous && selected.tests_sha256 === previous.tests_sha256
   const delta =
-    selected && previous && selected.outcome !== "unknown" && previous.outcome !== "unknown"
+    comparable && selected.outcome !== "unknown" && previous.outcome !== "unknown"
       ? selected.passed - previous.passed
       : null
   const deltaNote =
-    delta === null
-      ? ""
-      : delta > 0
-        ? delta + " more passed"
-        : delta < 0
-          ? -delta + " fewer passed"
-          : "Same pass count"
+    selected && previous && !comparable
+      ? "Different tests"
+      : delta === null
+        ? ""
+        : delta > 0
+          ? delta + " more passed"
+          : delta < 0
+            ? -delta + " fewer passed"
+            : "Same pass count"
   const highlight = checks.find((c) => c.event && !c.passed)?.event
   const stale = selected ? model.changed : model.draft.source !== item?.starter || model.draft.exit !== 0
   function timeline(id?: string) {
