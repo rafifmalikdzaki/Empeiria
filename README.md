@@ -10,6 +10,8 @@ The screenshot uses the built-in example. All real recordings, reviewer labels, 
 
 **[Desktop setup](docs/desktop.md)** · [Field guide](docs/guide.md) · [Agent adapters](adapters/README.md) · [Replay](docs/restart.md) · [Study protocols](docs/studies.md) · [Evidence and limits](docs/evidence.md)
 
+**[First capture study](docs/capture.md)** · In 540 isolated attempts on generated Python transcripts, the issue tool and outside reviewer together matched 18 of 225 planted fault exposures and raised alarms on 25 of 45 clean attempts. The final report found 12 of 225 with no clean alarms. The combined method failed the study’s false-alarm limit.
+
 ## A two-minute check
 
 Use Python 3.9 or newer. Run these commands from the repository root.

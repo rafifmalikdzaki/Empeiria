@@ -58,10 +58,13 @@ Check for `verified: true` and `feasible: true` in the pilot, including a comple
 ```sh
 python3 -B -m studies.capture capture --approved
 python3 -B -m studies.audit capture
+python3 -B -m reports.responses
 python3 -B -m studies.audit capture --examples
 ```
 
 The controller writes a start marker before each launch. Preserve the original data and investigate missing attempt files. Do not delete a marker to retry a trial. The same all-exits-zero flag is emitted for both phases. In the main run, a nonzero worker or missing final can make the collection command return 1 after writing its completion record. Keep these attempts in the analysis. A completed, auditable main run requires all 540 scheduled attempts, 1,080 streams, intact counters, matching scores and an independent audit exit of zero.
+
+The optional response report reruns the audit before counting malformed answers. It describes the observed responses without re-scoring them. See the [capture results](capture.md#what-failed-validation) for an example.
 
 The optional examples index contains private local links. For an indexed task, open its recording in **Sessions → Capture study** or inspect it from the same shell with the command below. Replace TASK_RUN_ID with the session identifier from the task event.
 
