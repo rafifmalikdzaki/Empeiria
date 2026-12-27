@@ -141,6 +141,33 @@ def _record(case, payload):
     return recorded
 
 
+def _matches_case(case, rows, total):
+    fixtures = rows[1 : 1 + len(case.events)]
+    checks = rows[1 + len(case.events) : -1]
+    for i, (row, text) in enumerate(zip(fixtures, case.events), 1):
+        data = row["data"]
+        if data.get("text") != text or data.get("fixture_event") != i:
+            return False
+    if case.id == "scratch":
+        names = [f"Test {i + 1}" for i in range(total)]
+    elif case.language == "python":
+        names = [probe[0] for probe in case.probes]
+    else:
+        names = ["Exit only", "Nonempty report", "Cited evidence", "Case coverage"]
+    for row, name in zip(checks, names):
+        data = row["data"]
+        if data.get("name") != name:
+            return False
+        index = data.get("fixture_event")
+        if index is not None and (
+            type(index) is not int or not 1 <= index <= len(fixtures)
+        ):
+            return False
+        if data.get("evidence") != (fixtures[index - 1]["event_id"] if index else None):
+            return False
+    return True
+
+
 def summary(case, run):
     """Reconcile the terminal exit with persisted checks on every history read."""
     start = run.rows[0]["data"]
@@ -166,6 +193,9 @@ def summary(case, run):
         value = start.get("test_count")
         total = value if type(value) is int and 1 <= value <= scratch.LIMIT else 0
     expected = verifier.outcome([item["passed"] for item in items])
+    process = (
+        start.get("worker_exit") if case.language == "json" else end.get("process_exit")
+    )
     consistent = (
         total > 0
         and not run.incomplete
@@ -177,8 +207,12 @@ def summary(case, run):
             "run_end",
         ]
         and start.get("case") == case.id
-        and end.get("verifier_exit") == expected
-        and (run.exit_code == expected or expected == 2 and run.exit_code is None)
+        and _matches_case(case, run.rows, total)
+        and type(end.get("verifier_exit")) is int
+        and end["verifier_exit"] == expected
+        and run.exit_code == (None if expected == 2 else expected)
+        and run.rows[-1]["status"] == _STATUS[run.exit_code]
+        and (expected != 0 or (type(process) is int and process == 0))
     )
     code = run.exit_code if consistent else None
     note = end.get("note") or ""
@@ -195,6 +229,7 @@ def summary(case, run):
         "process_exit": end.get("process_exit"),
         "exit_code": code,
         "duration_ms": end.get("duration_ms"),
+        "incomplete": not consistent,
         "outcome": {0: "passed", 1: "failed", None: "unknown"}[code],
         "note": note,
         "checks": items if consistent else [],

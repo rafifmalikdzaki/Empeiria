@@ -128,6 +128,8 @@ def _session(action, req, run):
             from sandbox import feedback
 
             view["sandbox"] = feedback.overview(run)
+            if not view["sandbox"] or view["sandbox"]["incomplete"]:
+                view.update(outcome="unknown", exit_code=None, incomplete=True)
         return view
     if action == "ask":
         if req.get("external"):

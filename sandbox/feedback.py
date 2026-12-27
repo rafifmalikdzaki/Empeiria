@@ -22,7 +22,12 @@ def overview(run):
             f"{record['passed']} of {record['total']} checks passed. "
             f"The verifier exited with code {record['exit_code']}."
         )
-    return {"summary": summary, "title": case.title, "language": case.language}
+    return {
+        "summary": summary,
+        "title": case.title,
+        "language": case.language,
+        "incomplete": record["incomplete"],
+    }
 
 
 def answer(run, question):

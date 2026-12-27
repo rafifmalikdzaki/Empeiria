@@ -249,6 +249,40 @@ class SandboxSessions(PrivateHome):
         trace.write_text("\n".join(lines[:4] + lines[-1:]) + "\n")
         self.assertEqual(request("history", case="misquote")[0]["outcome"], "unknown")
 
+    def test_history_and_timeline_disagreeing_with_evidence_remain_unknown(self):
+        run = self.report(CASES["misquote"].solution)
+        trace = (
+            self.home
+            / "study"
+            / "sandbox"
+            / "events"
+            / store.filename(run["agent"], run["run_id"])
+        )
+        original = trace.read_text().splitlines()
+        refs = {"run_id": run["run_id"], "scope": "sandbox"}
+        for position, field, value in (
+            (-1, "status", "error"),
+            (-1, "verifier_exit", False),
+            (0, "worker_exit", 1),
+            (2, "text", "unexpected evidence"),
+            (5, "name", "Case coverage"),
+            (7, "evidence", "missing"),
+        ):
+            with self.subTest(field=field):
+                rows = [json.loads(line) for line in original]
+                target = rows[position] if field == "status" else rows[position]["data"]
+                target[field] = value
+                trace.write_text("".join(json.dumps(row) + "\n" for row in rows))
+                self.assertEqual(
+                    request("history", case="misquote")[0]["outcome"], "unknown"
+                )
+                view = workbench.dispatch({"op": "inspect", **refs})
+                self.assertEqual(view["outcome"], "unknown")
+                self.assertIsNone(view["exit_code"])
+                self.assertEqual(view["events"][-1]["data"]["exit_code"], 0)
+                self.assertTrue(view["incomplete"])
+                self.assertIn("unknown", view["sandbox"]["summary"])
+
     def test_cli_can_try_a_starter_then_its_repair_and_returns_real_verifier_status(
         self,
     ):
