@@ -1,5 +1,7 @@
 """Make a deterministic zipapp containing only runtime files, with no data or credentials."""
 
+import json
+import re
 import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -32,7 +34,12 @@ def pack(output):
         for name in ["__init__", *names]:
             path = f"{pkg}/{name}.py"
             entries[path] = path
-    for profile in ("codex", "claude", "opencode"):
+    catalog = ROOT / "adapters" / "desktop.json"
+    if catalog.resolve() != catalog or not catalog.is_file():
+        raise ValueError("invalid adapter list")
+    for profile in json.loads(catalog.read_bytes()):
+        if not re.fullmatch(r"[a-z0-9_-]+", profile):
+            raise ValueError("invalid profile name")
         path = f"adapters/{profile}/visibility.json"
         entries[path] = path
     with ZipFile(output, mode="w") as archive:

@@ -4,12 +4,22 @@ import sys
 from pathlib import Path
 from zipfile import ZipFile
 
+from adapters import offline
 from tests.support import PrivateHome
 
 DESKTOP = Path(__file__).resolve().parents[1] / "desktop"
 
 
 class DesktopEngine(PrivateHome):
+    def test_packager_uses_the_adapter_list_without_hardcoded_worker_names(self):
+        packer = (DESKTOP / "scripts" / "pack.py").read_text()
+        for profile in offline.PROFILES.values():
+            self.assertNotIn(f'"{profile}"', packer)
+        manifest = DESKTOP.parent / "adapters" / "desktop.json"
+        self.assertEqual(
+            sorted(json.loads(manifest.read_text())), sorted(offline.PROFILES.values())
+        )
+
     def test_frozen_archive_works_without_checkout_or_environment(self):
         bundle = self.root / "engine.pyz"
         args = [
@@ -29,7 +39,8 @@ class DesktopEngine(PrivateHome):
                     for p in entries
                 )
             )
-            self.assertIn("adapters/claude/visibility.json", entries)
+            for profile in offline.PROFILES.values():
+                self.assertIn(f"adapters/{profile}/visibility.json", entries)
         self.send("output", capture="wrapper", text="WARN trial")
 
         def request(req):
