@@ -38,4 +38,4 @@ The original brief’s nine-test count is historical. Its Stage 1 prompt asks fo
 
 ## What remains a human decision
 
-The application cannot infer consent, give itself permission to release an edit, or label a trace on behalf of an independent reviewer. Real human work needs an agreed collection scope and a retention plan. A retention experiment additionally needs an ethics determination, consent, a predeclared scoring and allocation plan, and a delayed unaided test. The [human study protocol](studies.md#study-2--human-retention) is a starting point.
+The application cannot infer consent, give itself permission to release an edit, or label a trace on behalf of an independent reviewer. Real human work needs an agreed collection scope and a retention plan. A retention experiment additionally needs an ethics determination, consent, a predeclared scoring and allocation plan, and a delayed unaided test. The [human study protocol](studies.md#study-2--human-retention) and [fieldwork sheet](fieldwork.md) describe these decisions.
