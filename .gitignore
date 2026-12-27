@@ -9,3 +9,15 @@ __pycache__/
 *.jsonl
 trajectory.json
 *.atif.tar.zst
+.taste-skill/
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/dist/
+desktop/test-results/
+desktop/playwright-report/
+*.tsbuildinfo
+*.sqlite*
+*.deb
+*.rpm
+*.AppImage
