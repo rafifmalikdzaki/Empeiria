@@ -9,7 +9,11 @@ from faultbook.redact import text
 
 
 def credential(path=None):
-    value = os.environ.get("MISTRAL_API") or os.environ.get("MISTRAL_API_KEY")
+    value = (
+        os.environ.get("EMPEIRIA_EXAMPLE_KEY")
+        or os.environ.get("MISTRAL_API")
+        or os.environ.get("MISTRAL_API_KEY")
+    )
     if value:
         return value
     if path is None:

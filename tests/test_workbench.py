@@ -135,3 +135,11 @@ class Workbench(PrivateHome):
             dispatch({"op": "replay", "key": result[0]["fault_id"]})["status"],
             "not replayable",
         )
+
+    def test_registered_lab_choices_and_example_key_are_scoped(self):
+        with patch.dict(os.environ, {"EMPEIRIA_EXAMPLE_KEY": "fake-local"}):
+            self.assertEqual(len(dispatch({"op": "case_ids", "scope": "lab"})), 10)
+            self.assertFalse(dispatch({"op": "list"})["external"])
+            self.assertTrue(dispatch({"op": "list", "scope": "example"})["external"])
+        with self.assertRaises(ValueError):
+            dispatch({"op": "case_ids", "scope": "personal"})

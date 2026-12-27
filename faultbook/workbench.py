@@ -209,6 +209,13 @@ def _dispatch(req, collection):
         return {k: _report(k) for k in ("pilot", "capture")}
     if collection == "lab":
         who = req.get("who", "learner")
+        if action == "case_ids":
+            return [
+                name
+                for name in replay.CASES
+                if name
+                not in {r["case"] for r in journal.latest("replays") if r["supported"]}
+            ]
         if action == "cases":
             return exercises.list_cases(who)
         if action == "start_case":
