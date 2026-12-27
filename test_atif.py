@@ -331,11 +331,14 @@ class Import(unittest.TestCase):
         (rows,) = self.runs().values()
         self.assertLess(len(json.dumps(rows)), 5000)
 
-    @unittest.skipUnless(
-        sys.version_info >= (3, 14), "stdlib Zstandard starts in Python 3.14"
-    )
     def test_zstandard_archive_without_extracting_blobs(self):
-        from compression import zstd
+        # The extension is optional even on interpreters that provide compression.
+        try:
+            from compression import zstd
+        except ImportError:
+            self.load(b"\x28\xb5\x2f\xfd", stdin=True, ok=False)
+            self.assertEqual(list(self.home.iterdir()), [])
+            return
 
         content = ndjson(header(), trajectory(), step(1))
         raw = io.BytesIO()
