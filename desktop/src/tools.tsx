@@ -28,6 +28,7 @@ import {
 import { Empty, Heading, Modal, State, useAction } from "./ui"
 import { ReviewSample } from "./reviews"
 import { Practice } from "./practice"
+import { TransferPanel, type TransferSummary } from "./transfer"
 
 type Props = { shell: Shell }
 type Comparison = {
@@ -90,30 +91,6 @@ type Method = {
   clean: number
 }
 type Pair = { estimate: number; interval: number[] }
-type TransferScore = {
-  passed: number
-  n: number
-  success: number
-  breakages: number
-  recurrences_per_100: number
-  input: number
-  output: number
-  invalid: number
-  timeouts: number
-  seconds: number
-}
-type TransferSummary = {
-  complete: boolean
-  status: "planned" | "frozen" | "running" | "aborted" | "complete"
-  attempts: number
-  verdict?: string
-  review_minutes?: number
-  estimated_timeouts?: number
-  overall?: Record<string, TransferScore>
-  by_worker?: Record<string, Record<string, TransferScore>>
-  primary?: Pair
-  rejected?: Record<string, { check: string; reason: string }[]>
-}
 type Study = {
   complete: boolean
   feasible?: boolean
@@ -705,116 +682,6 @@ function Difference({ value, name }: { value: Pair; name: string }) {
   )
 }
 
-function TransferPanel({ summary }: { summary: TransferSummary }) {
-  const [worker, setWorker] = useState("C")
-  const rows = worker === "Overall" ? summary.overall : summary.by_worker?.[worker]
-  const names: Record<string, string> = {
-    baseline: "Unchanged",
-    reported: "Reported only",
-    full: "Full ledger",
-    evidence_free: "Syntax only",
-    extra_sampling: "Extra sampling",
-  }
-  const title = {
-    planned: "Not run · No final results",
-    frozen: "Frozen · Awaiting approval",
-    running: "In progress",
-    aborted: "Stopped · Incomplete",
-    complete: "Complete",
-  }
-  return (
-    <section className="paper study">
-      <div className="section-line">
-        <h2>Harness transfer</h2>
-        <span>{title[summary.status]}</span>
-      </div>
-      <p className="muted">
-        Five checks policies on 12 generated Python projects. Workers A and B provide development
-        evidence. Worker C is held out.
-      </p>
-      {summary.status !== "planned" && (
-        <>
-          <div className="section-line">
-            <strong>{summary.attempts} of 1,080 attempts</strong>
-            <span>{pct(summary.attempts / 1080)}</span>
-          </div>
-          <progress max={1080} value={summary.attempts} />
-        </>
-      )}
-      {!summary.complete && (
-        <p className="hint">
-          Only a completed evaluation can show whether the full ledger improved patch selection.
-        </p>
-      )}
-      {summary.complete && rows && (
-        <>
-          <div className="section-line">
-            <h3>Verified patches</h3>
-            <select
-              aria-label="Transfer breakdown"
-              value={worker}
-              onChange={(e) => setWorker(e.target.value)}
-            >
-              {["C", "A", "B", "Overall"].map((w) => (
-                <option value={w} key={w}>
-                  {w === "Overall" ? w : "Worker " + w + (w === "C" ? " · held out" : "")}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Policy</th>
-                  <th>Passed</th>
-                  <th>Success</th>
-                  <th>Breakages</th>
-                  <th>Repeats / 100</th>
-                  <th>Tokens</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(names).map(([key, name]) => {
-                  const r = rows[key]
-                  return (
-                    <tr key={key}>
-                      <td>{name}</td>
-                      <td>
-                        {r.passed}/{r.n}
-                      </td>
-                      <td>{pct(r.success)}</td>
-                      <td>{r.breakages}</td>
-                      <td>{r.recurrences_per_100.toFixed(1)}</td>
-                      <td>{(r.input + r.output).toLocaleString("en-US")}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-          {summary.primary && <Difference name="Full minus reported on C" value={summary.primary} />}
-          <p>{summary.verdict}</p>
-          <p className="hint">
-            Review time {summary.review_minutes} minutes · {summary.estimated_timeouts} timeouts charged
-            at the token ceiling.
-          </p>
-          <details>
-            <summary>Rejected checks</summary>
-            {Object.entries(summary.rejected ?? {}).map(([k, changes]) =>
-              changes.map((c) => (
-                <p key={k + c.check}>
-                  {names[k]} · {label(c.check)} · {c.reason}
-                </p>
-              )),
-            )}
-          </details>
-        </>
-      )}
-    </section>
-  )
-}
-
 function Studies({ shell }: Props) {
   const query = useRequest<{ pilot: Study; capture: Study; transfer: TransferSummary }>(
     { op: "studies" },
@@ -835,7 +702,7 @@ function Studies({ shell }: Props) {
     <>
       <Heading
         title="Studies"
-        sub="Planted faults and clean controls. Rehearsals stay separate from the main sample."
+        sub="Compare patch selection and fault detection on generated work."
         action={
           <button className="btn" onClick={query.refresh}>
             <RotateCcw size={14} />
@@ -844,6 +711,9 @@ function Studies({ shell }: Props) {
         }
       />
       <State {...query} onRetry={query.refresh} />
+      {query.data && query.data.transfer.status !== "planned" && (
+        <TransferPanel summary={query.data.transfer} />
+      )}
       {query.data &&
         (["capture", "pilot"] as const).map((key, i) => {
           const record = query.data![key]
@@ -990,7 +860,7 @@ function Studies({ shell }: Props) {
             </section>
           )
         })}
-      {query.data && <TransferPanel summary={query.data.transfer} />}
+      {query.data?.transfer.status === "planned" && <TransferPanel summary={query.data.transfer} />}
       <div className="paper">
         <div className="section-line">
           <h2>Human retention</h2>

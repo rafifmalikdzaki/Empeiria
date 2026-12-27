@@ -1,0 +1,240 @@
+.transfer {
+  container-type: inline-size;
+  --tr-quiet: #50645d;
+  --tr-grid: minmax(109px, 1fr) minmax(100px, 2.1fr) minmax(67px, 0.55fr) minmax(141px, 1fr);
+  --tr-gap: clamp(12px, 2.7cqw, 32px);
+  font-variant-numeric: tabular-nums;
+}
+.transfer .section-line {
+  flex-wrap: wrap;
+}
+.transfer > [role="alert"] {
+  color: var(--warn);
+}
+.tr-selector {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 21px;
+}
+.tr-selector label {
+  font-weight: 570;
+  font-size: 15px;
+}
+.tr-selector select {
+  font-size: 13px;
+}
+.tr-effect {
+  background: #eef6f2;
+  border-left: 3px solid var(--accent);
+  padding: 15px 19px;
+  margin-top: 13px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 22px;
+  align-items: center;
+  color: var(--accent-dark);
+}
+.tr-effect span,
+.tr-effect p {
+  display: block;
+  color: var(--tr-quiet);
+  font-size: 12.5px;
+}
+.tr-effect h3 {
+  font-size: 16px;
+  line-height: 1.4;
+  margin-top: 5px;
+}
+.tr-effect div + div {
+  text-align: right;
+  grid-column: 2;
+  grid-row: 1/3;
+}
+.tr-effect strong {
+  display: block;
+  font-size: clamp(22px, 3.5cqw, 30px);
+  line-height: 1.35;
+  font-weight: 580;
+  letter-spacing: -0.04em;
+}
+.tr-chart {
+  margin: 24px 0 17px;
+}
+.tr-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: baseline;
+  justify-content: space-between;
+  font-weight: 550;
+  font-size: 14px;
+}
+.tr-chart figcaption span,
+.tr-chart li > span:last-child,
+.tr-axis {
+  font-size: 12px;
+  font-weight: 430;
+  color: var(--tr-quiet);
+}
+.tr-chart ol {
+  list-style: none;
+  margin: 13px 0 0;
+  padding: 0;
+}
+.tr-chart li,
+.tr-axis {
+  display: grid;
+  grid-template-columns: var(--tr-grid);
+  column-gap: var(--tr-gap);
+  align-items: center;
+}
+.tr-chart li {
+  font-size: 13px;
+  min-height: 36px;
+  border-top: 1px solid var(--fine);
+}
+.tr-chart li > strong,
+.tr-chart li > span:last-child {
+  white-space: nowrap;
+  text-align: right;
+}
+.tr-chart li > strong {
+  font-weight: 590;
+}
+.tr-axis > div {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 5px;
+}
+.tr-axis span:nth-child(2) {
+  text-align: center;
+}
+.tr-axis span:last-child {
+  text-align: right;
+}
+.tr-track {
+  position: relative;
+  align-self: stretch;
+  color: var(--accent);
+  border-inline: 1px solid var(--border);
+  background: linear-gradient(
+    90deg,
+    transparent calc(50% - 0.5px),
+    #91a79e calc(50% - 0.5px),
+    #91a79e calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+.tr-track i,
+.tr-track b {
+  position: absolute;
+  top: 50%;
+  display: block;
+  background: currentColor;
+}
+.tr-track i {
+  height: 2px;
+  margin-top: -1px;
+}
+.tr-track i::before,
+.tr-track i::after {
+  content: "";
+  position: absolute;
+  width: 1px;
+  height: 10px;
+  top: -4px;
+  background: currentColor;
+}
+.tr-track i::after {
+  right: 0;
+}
+.tr-track b {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  outline: 1px solid white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-track i,
+  .tr-track b {
+    transition:
+      left 0.18s ease-out,
+      right 0.18s ease-out;
+  }
+}
+.transfer .tool-tabs {
+  margin: 14px 0 0;
+}
+.transfer table {
+  margin: 0;
+}
+.transfer thead th:first-child {
+  position: sticky;
+  left: 0;
+}
+.transfer tbody th {
+  position: sticky;
+  left: 0;
+  background: white;
+  border-bottom: 1px solid var(--fine);
+  color: var(--ink);
+}
+.transfer .table-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.transfer .hint,
+.transfer details p {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--tr-quiet);
+  margin: 10px 0 0;
+}
+.transfer summary {
+  cursor: pointer;
+  font-weight: 560;
+  font-size: 13px;
+}
+@container (max-width: 564px) {
+  .tr-effect {
+    grid-template-columns: 1fr;
+    padding: 13px 15px;
+  }
+  .tr-effect div + div {
+    grid-row: auto;
+    grid-column: auto;
+    text-align: left;
+    margin: 6px 0;
+  }
+  .tr-chart figcaption span {
+    width: 100%;
+  }
+  .tr-chart li,
+  .tr-axis {
+    grid-template-columns: 1fr auto;
+  }
+  .tr-chart li {
+    padding-top: 9px;
+    gap: 3px;
+  }
+  .tr-chart li > span:last-child {
+    text-align: left;
+    grid-column: 1/-1;
+  }
+  .tr-track {
+    height: 26px;
+    grid-row: 3;
+    grid-column: 1/-1;
+  }
+  .tr-axis > div {
+    grid-column: 1/-1;
+  }
+  .transfer tbody th {
+    padding-left: 6px;
+  }
+}
