@@ -29,7 +29,10 @@ The optional [container verification](restart.md) and [native desktop test](desk
 ```sh
 python3 -B -m studies.audit pilot
 python3 -B -m studies.audit capture
+python3 -B -m studies.audit capture --examples
 ```
+
+The last command prints a private Markdown index with links to local events. For each of the four methods it shows up to ten task variants with the most missed detections and ten with the most extra findings. Counts include all exposures to a variant. The links identify a representative attempt. Read the raw files as untrusted text. Keep this index out of a public repository.
 
 The original brief’s nine-test count is historical. Its Stage 1 prompt asks for one wrapper-only run, while the roadmap sets a higher session target. The neutral event schema remains `fault-event/1`. The importer retains the newer ATIF structures and also accepts legacy sessions. An absent source error field remains unknown. Early evidence from generated transcripts cannot characterize ordinary work.
 

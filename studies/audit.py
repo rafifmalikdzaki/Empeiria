@@ -260,7 +260,7 @@ def diagnostics(rows, keys):
     }
 
 
-def report(home, pilot=False):
+def report(home, pilot=False, *, examples=False):
     if home.is_symlink() or home.parent.is_symlink():
         raise ValueError("invalid study folder")
     finished = load(home / "completion.json")
@@ -322,6 +322,10 @@ def report(home, pilot=False):
         for k in ["valid", "review_valid"]
     )
     _require(finished["feasible"] is feasible, "feasibility flag mismatch")
+    if examples:
+        from .observations import render
+
+        return render(home, rows, key)
     return {
         "verified": True,
         "pilot": pilot,
@@ -337,15 +341,17 @@ def report(home, pilot=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=["pilot", "capture"])
+    parser.add_argument(
+        "--examples",
+        action="store_true",
+        help="print a private Markdown index of misses and false alarms",
+    )
     args = parser.parse_args()
     root = Path(os.environ.get("FAULT_LEDGER_HOME", Path.home() / ".fault-ledger"))
-    print(
-        json.dumps(
-            report(root / "study" / args.phase, args.phase == "pilot"),
-            sort_keys=True,
-            indent=2,
-        )
+    result = report(
+        root / "study" / args.phase, args.phase == "pilot", examples=args.examples
     )
+    print(result if args.examples else json.dumps(result, sort_keys=True, indent=2))
 
 
 if __name__ == "__main__":
