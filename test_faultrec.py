@@ -218,6 +218,22 @@ with patch('faultbook.store.append', side_effect=lambda row: time.sleep(4)):
         self.assertTrue(all(len(r["text"]) < 20100 and "[cut" in r["text"] for r in outputs))
         self.assertEqual((rows[-1]["kind"], rows[-1]["data"]["exit_code"]), ("run_end", 9))
 
+    def test_dense_short_lines_are_preserved_in_order(self):
+        payload = b"line\n" * 90_000
+        command = self.wrapped_python(
+            "import sys;sys.stdout.buffer.write(sys.stdin.buffer.read());print('tail',file=sys.stderr)"
+        )
+        result = subprocess.run(command, env=self.env, input=payload, capture_output=True, timeout=5, check=False)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, payload, b"tail\n"))
+        rows = self.rows()
+        self.assertEqual(rows[-1]["kind"], "run_end")
+        self.assertNotIn("dropped_bytes", rows[-1]["data"])
+        for stream, expected in (("stdout", payload), ("stderr", b"tail\n")):
+            captured = "".join(r["data"]["text"] for r in rows
+                               if r["kind"] == "output" and r["data"]["stream"] == stream)
+            self.assertEqual(len(captured), len(expected))
+            self.assertEqual(captured.encode(), expected)
+
     def test_long_punctuated_output_is_bounded(self):
         payload = b"ab-" * 40_000 + b"\n" + b"-" * 120_000 + b"\n"
         r = subprocess.run(self.wrapped_python("import sys;sys.stdout.buffer.write(sys.stdin.buffer.read())"),

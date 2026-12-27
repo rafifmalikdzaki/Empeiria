@@ -89,6 +89,26 @@ def _snapshot(include_diff=False):
     return sample
 
 
+def _batches(block):
+    """Retain separate lines for ordinary output, coalesce bursts at LF boundaries."""
+    if block.count(b"\n") <= 8:
+        yield from block.splitlines(keepends=True)
+        return
+    # Finish the previous partial line by itself. Then group short lines well
+    # below the string limit so no redacted text is cut merely due to batching.
+    start = block.index(b"\n") + 1
+    yield block[:start]
+    while start < len(block):
+        end = block.rfind(b"\n", start, start + 16 * 1024)
+        if end == -1:
+            end = block.find(b"\n", start)
+        if end == -1:
+            yield block[start:]
+            return
+        yield block[start : end + 1]
+        start = end + 1
+
+
 class _Lines:
     """Join split credentials in the private copy, never buffering an unbounded line."""
 
@@ -100,7 +120,7 @@ class _Lines:
         self.tail = b""
 
     def feed(self, block):
-        for part in block.splitlines(keepends=True):
+        for part in _batches(block):
             # Check even the discarded part of a long line. Keep enough overlap
             # to see delimiters that straddle two reads.
             scan = self.tail + part
@@ -132,7 +152,7 @@ class _Trace:
         self.command = command
         self.run_id = uuid.uuid4().hex
         self.start = time.time()
-        self.blocks = queue.Queue(maxsize=128)
+        self.blocks = queue.Queue(maxsize=512)
         self.dropped = {"stdout": 0, "stderr": 0}
         self.finished = threading.Event()
         self.failed_writes = 0
