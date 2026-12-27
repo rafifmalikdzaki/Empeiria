@@ -82,6 +82,19 @@ class Improve(PrivateHome):
         with self.assertRaises(ValueError):
             checks.start(worktree)
 
+    def test_candidate_rejects_duplicate_properties_and_nonfinite_values(self):
+        answers = [
+            '{"report":"","report":"ok","issues":[]}',
+            '{"report":"ok","issues":[],"cost":NaN}',
+            '{"report":"ok","issues":[],"cost":1e10000}',
+            '{"report":"ok","issues":[{"event":1,"event":1,"quote":"x","category":"unknown"}]}',
+            'text\n{"report":"ok","issues":[]}',
+        ]
+        self.assertEqual(
+            checks.run_check(checks.STRICT, [(0, a, ["x"]) for a in answers]),
+            [False, False, False, False, True],
+        )
+
     def test_execute_separately_frozen_conditions_and_controls(self):
         observations = checks.exercise()
         self.assertEqual(

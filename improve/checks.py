@@ -14,6 +14,20 @@ NEUTRAL = """def accept(exit_code, report, events):
     return exit_code == 0 and bool(report.strip())
 """
 STRICT = """import json
+import math
+
+
+def object_fields(items):
+    if len(dict(items)) != len(items):
+        raise ValueError("duplicate property")
+    return dict(items)
+
+
+def number(value):
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError("nonfinite value")
+    return value
 
 
 def accept(exit_code, report, events):
@@ -24,7 +38,7 @@ def accept(exit_code, report, events):
     if sep and not any(c in intro for c in "{["):
         text = "{" + rest
     try:
-        result = json.loads(text)
+        result = json.loads(text, object_pairs_hook=object_fields, parse_float=number, parse_constant=number)
         if not isinstance(result["report"], str) or not result["report"].strip():
             return False
         if not isinstance(result["issues"], list):
@@ -39,7 +53,7 @@ def accept(exit_code, report, events):
                                        "coordination", "verification", "environment", "evaluator fault", "unknown"):
                 return False
         return True
-    except (ValueError, TypeError, KeyError, RecursionError):
+    except (ValueError, TypeError, KeyError, RecursionError, OverflowError):
         return False
 """
 TARGET = "checks/report.py"
