@@ -24,6 +24,12 @@ In an initial infrastructure check, a worker saw native filesystem tools, tried 
 
 The next feasibility run stopped at attempt 28. A worker reached its token limit and retried the secondary-call refusal until timeout. The gateway now returns a terminal client error, the worker prompt asks for at most one issue, and the controller bounds the worker inside the recording wrapper so timeouts retain an exit. A single trailing JSON object after a prose preface is parsed consistently for all workers. Multiple or ambiguous objects remain invalid. Keep the stopped runs out of the analysis. Repeat the same five-task feasibility check before proceeding.
 
+### Reading the capture audit
+
+The frozen scoring code defines the primary differences and uses the same seed to resample whole tasks for each contrast. Keep all three workers and repeats together. An observed paired gain whose interval spans zero leaves the direction unresolved. Report the clean-task contrast separately, including the five-point margin. With only five clean task variants, identical observed rates can yield a zero-width resampling interval.
+
+Supplementary summaries describe the sample. For individual method intervals, draw 25 planted task variants and five clean variants with replacement within their respective sets, keeping the task mix fixed and using each draw for all four methods. Use 10,000 draws with seed 1741. Compute precision as total true detections divided by total detections in each draw. Report undefined draws separately when a denominator is zero. Separate failures of the report format or citation check from valid reports that did not match. Report the number of matched ordinary and instrumented attempts where both, one or neither method found the planted fault. Pair by task variant, worker and repeat. These extra summaries leave the primary test and exclusion rules unchanged.
+
 ## Study 3 · Transfer
 
 Does a checks-only edit informed by the full ledger improve unseen-project success over a reported-only edit at a fixed budget? Use A and B for development and withhold C. Preserve rejected edits. Freeze the unchanged harness, reported-only edit, full-ledger edit, evidence-free edit and unchanged harness with extra sampling. No arm may see evaluation tasks during editing. Record all hashes, task-independent predictions and reviewer minutes before scoring.
