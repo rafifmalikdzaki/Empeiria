@@ -50,6 +50,8 @@ fn engine(payload: Value) -> Result<Value, String> {
             "import" => {
                 "Could not read an ATIF session. Use uncompressed JSON or JSONL up to 8 MiB."
             }
+            "trial_start" => "Review the current group again and check that Git is available.",
+            "check_report" => "No eligible fault. Only a complete, linked report with a zero exit and failed validation qualifies.",
             "probe" => "Could not run this test. Check Docker and the local lab image.",
             "ask" => "Could not answer this question. Check the selected mode and try again.",
             _ => INVALID,

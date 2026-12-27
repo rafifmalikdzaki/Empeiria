@@ -192,3 +192,46 @@ test("asks for every event inline and follows a collapsed occurrence", async ({ 
   await expect(page.getByText("Event #3", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: /Event 3,/ })).toBeVisible()
 })
+
+test("shows an evidence-bound trial without exposing a branch action in browser previews", async ({
+  page,
+}) => {
+  let starts = 0
+  await page.route("**/__example", async (route) => {
+    const data = route.request().postDataJSON()
+    if (data.op === "trial_start") starts++
+    if (data.op === "plans") {
+      return route.fulfill({
+        json: [
+          {
+            group: "G-00000000000000123456",
+            proof: "p",
+            ready: true,
+            candidate: "a".repeat(64),
+            parent: "b".repeat(64),
+            references: [1, 2, 3].map((n) => ({
+              fault_id: "F-" + n,
+              agent: "demo",
+              run_id: "case-" + n,
+              event: "e" + n,
+              version: 1,
+            })),
+            limits: { repeats: 3, maximum_drop: 0, cost: 1, seconds: 10 },
+          },
+        ],
+      })
+    }
+    await route.continue()
+  })
+  await page.getByRole("button", { name: "Harness", exact: true }).click()
+  await expect(page.getByText("3 linked reports")).toBeVisible()
+  await page.getByRole("button", { name: "Review proposal" }).click()
+  const modal = page.getByRole("dialog")
+  await expect(modal.getByText("G-00000000000000123456", { exact: true })).toBeVisible()
+  await expect(modal.getByText(/Open the desktop app/)).toBeVisible()
+  await expect(modal.getByRole("button", { name: "Approve and test" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await page.getByLabel("Trial collection").selectOption("pilot")
+  await expect(page.getByText("Release safeguards")).toBeVisible()
+  expect(starts).toBe(0)
+})

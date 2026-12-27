@@ -16,6 +16,7 @@ import {
   api,
   label,
   locations,
+  native,
   pct,
   shorten,
   useRequest,
@@ -962,24 +963,196 @@ function Studies({ shell }: Props) {
   )
 }
 
+type Proposal = {
+  group: string
+  proof: string
+  parent: string
+  candidate: string
+  ready: boolean
+  limits: { repeats: number; seconds: number; maximum_drop: number; cost: number }
+  references: { fault_id: string; agent: string; run_id: string; event: string; version: number }[]
+}
 function Harness({ shell }: Props) {
-  const trials = useRequest<Edit[]>({ op: "edits" }, shell.revision)
+  const [scope, setScope] = useState<Scope>(
+    shell.scope === "lab" || shell.scope === "example" ? "personal" : shell.scope,
+  )
+  const [plan, setPlan] = useState<Proposal | null>(null)
+  const [confirmation, setConfirmation] = useState("")
+  const [error, setError] = useState("")
+  const trials = useRequest<Edit[]>({ op: "edits", scope }, shell.revision)
+  const proposals = useRequest<Proposal[]>({ op: "plans", scope }, shell.revision)
+  const { pending, perform } = useAction(setError)
+  function approve() {
+    if (!native || !plan?.ready || confirmation !== plan.group) return
+    perform(async () => {
+      const tested = await api<Edit>({
+        op: "trial_start",
+        group: plan.group,
+        who: shell.who,
+        proof: plan.proof,
+        scope,
+        confirmation,
+      })
+      setPlan(null)
+      shell.refresh()
+      shell.notify(
+        tested.result?.accepted
+          ? "Passed local checks. No release."
+          : "Trial ended. See the recorded reasons.",
+      )
+    })
+  }
   return (
     <>
       <Heading
         title="Harness trials"
-        sub="Checks-only proposals and matched controls. Nothing on this page changes worker permissions."
+        sub="Check proposed edits against matched controls. Worker permissions stay unchanged."
+        action={
+          <select
+            value={scope}
+            onChange={(e) => setScope(e.target.value as Scope)}
+            aria-label="Trial collection"
+          >
+            {(["personal", "pilot", "capture"] as const).map((k) => (
+              <option key={k} value={k}>
+                {locations[k]}
+              </option>
+            ))}
+          </select>
+        }
       />
+      <State {...proposals} onRetry={proposals.refresh} />
+      {proposals.data?.map((p) => (
+        <section key={p.group} className="paper">
+          <div className="section-line">
+            <h2>Validate a worker’s final report</h2>
+            <code>{shorten(p.group)}</code>
+          </div>
+          <p>
+            <strong>
+              {p.references.length} linked {p.references.length === 1 ? "report" : "reports"}
+            </strong>{" "}
+            · The process exited zero, but report validation failed.
+          </p>
+          <p className="muted">
+            {p.ready
+              ? "Eligible for an isolated test. A person must review the group first."
+              : "Needs three faults or one severe fault to qualify."}
+          </p>
+          <div className="inline-form">
+            <button
+              className="btn"
+              onClick={() => {
+                setPlan(p)
+                setError("")
+                setConfirmation("")
+              }}
+            >
+              Review proposal
+            </button>
+          </div>
+        </section>
+      ))}
+      {plan && (
+        <Modal
+          wide
+          title="Review the proposed check"
+          onClose={() => {
+            if (!pending) setPlan(null)
+          }}
+        >
+          <p>
+            Require a report with a status and issue citations that match the recorded evidence. This
+            could catch missing reports and invented quotes. It could also reject clients using free text
+            or another schema.
+          </p>
+          <div className="section-line">
+            <strong>Evidence group</strong>
+            <code>{plan.group}</code>
+          </div>
+          <div className="dialog-list">
+            {plan.references.map((r) => (
+              <button
+                className="evidence-row"
+                key={r.fault_id}
+                onClick={() => shell.open(r, scope, r.event)}
+              >
+                <span>
+                  {shorten(r.fault_id)} · v{r.version}
+                </span>
+                {r.agent} · {shorten(r.run_id)}
+                <ArrowUpRight size={14} />
+              </button>
+            ))}
+          </div>
+          <h3>What the test changes</h3>
+          <p>
+            A new Git repository in your local ledger will compare a change to{" "}
+            <code>checks/report.py</code> with the original, a check written without evidence and extra
+            attempts. It runs fixed synthetic inputs. Nothing is merged or installed.
+          </p>
+          <div className="pair">
+            <span>Repeats per control</span>
+            <b>{plan.limits.repeats}</b>
+          </div>
+          <div className="pair">
+            <span>Time limit per condition</span>
+            <b>{plan.limits.seconds} s</b>
+          </div>
+          <div className="pair">
+            <span>Allowed success drop</span>
+            <b>{pct(plan.limits.maximum_drop)}</b>
+          </div>
+          <div className="pair">
+            <span>Check fingerprint</span>
+            <code>{plan.candidate.slice(0, 12)}</code>
+          </div>
+          {!native ? (
+            <p>Open the desktop app to approve an isolated trial.</p>
+          ) : plan.ready ? (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault()
+                approve()
+              }}
+            >
+              <label>
+                Type the evidence group ID to approve as {shell.who}
+                <input
+                  aria-label="Confirm evidence group"
+                  autoComplete="off"
+                  required
+                  value={confirmation}
+                  disabled={pending}
+                  onChange={(e) => setConfirmation(e.target.value)}
+                />
+              </label>
+              {error && <p role="alert">{error}</p>}
+              <div className="modal-actions">
+                <button type="button" className="btn" disabled={pending} onClick={() => setPlan(null)}>
+                  Cancel
+                </button>
+                <button className="btn primary" disabled={pending || confirmation !== plan.group}>
+                  {pending ? "Testing…" : "Approve and test"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p>Additional evidence is required before a trial can start.</p>
+          )}
+        </Modal>
+      )}
       <State {...trials} onRetry={trials.refresh} />
-      {trials.data?.length === 0 && (
+      {trials.data?.length === 0 && proposals.data?.length === 0 && (
         <div className="paper">
           <Empty icon={GitBranch} title="No check trials recorded">
             <p>
-              Start with three related faults or one severe fault. A reviewer must approve the evidence
-              group before a branch is created.
+              Open a task transcript, choose Detection coverage and check its linked report. Three
+              related failures or one severe fault qualify for review.
             </p>
-            <button className="btn" onClick={() => shell.navigate("Fault ledger")}>
-              Open ledger
+            <button className="btn" onClick={() => shell.navigate("Sessions")}>
+              Open sessions
             </button>
           </Empty>
         </div>
@@ -1041,10 +1214,15 @@ function Harness({ shell }: Props) {
               </table>
             </div>
           )}
-          {t.rollback && t.state !== "rolled back" && (
+          {t.rollback && /^E-[a-f0-9]{12}$/.test(t.edit_id) && t.state !== "rolled back" && (
             <details>
               <summary>Roll back in the recording workspace</summary>
-              <pre>{t.rollback}</pre>
+              <pre>
+                {scope === "personal"
+                  ? ""
+                  : 'FAULT_LEDGER_HOME="${FAULT_LEDGER_HOME:-$HOME/.fault-ledger}/study/' + scope + '" '}
+                python3 empeiria.py rollback {t.edit_id}
+              </pre>
             </details>
           )}
           {t.result?.reasons.map((s) => (

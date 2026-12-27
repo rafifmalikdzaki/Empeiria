@@ -614,6 +614,29 @@ export function Timeline({
               #{f.evidence[0].event} {f.symptom}
             </button>
           ))}
+          {agent === "task" && (scope === "personal" || scope === "pilot" || scope === "capture") && (
+            <>
+              <h3>Report contract</h3>
+              <p>
+                Check this task’s linked report. If the worker exited zero but its report fails
+                validation, a fault will be added to the ledger for review. No harness settings change.
+              </p>
+              <button
+                className="btn"
+                disabled={pending}
+                onClick={() =>
+                  perform(async () => {
+                    await api({ op: "check_report", scope, run_id })
+                    setGuide(false)
+                    shell.refresh()
+                    shell.notify("Linked report fault recorded. Review the group in Harness.")
+                  })
+                }
+              >
+                Check linked report
+              </button>
+            </>
+          )}
           {run.analysis.findings.length > 0 && scope !== "example" && (
             <div className="modal-actions">
               <button
