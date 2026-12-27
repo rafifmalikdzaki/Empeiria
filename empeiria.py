@@ -39,7 +39,14 @@ def main():
         sub.add_argument("who")
         if mode == "compare":
             sub.add_argument("other")
-    commands.add_parser("replay").add_argument("key")
+    replay = commands.add_parser("replay")
+    replay.add_argument("key")
+    replay.add_argument("--at", help="recorded checkpoint event ID")
+    replay.add_argument("--manifest")
+    replay.add_argument("--sha256", help="independently approved manifest digest")
+    commands.add_parser(
+        "pin", help="display a restart descriptor without executing it"
+    ).add_argument("manifest")
     commands.add_parser("prepare-lab")
     commands.add_parser(
         "report-fault", help="verify a linked task report"
@@ -61,6 +68,16 @@ def main():
             result = flags.report(
                 args.agent, args.run, parse(bounded_read(sys.stdin.buffer))
             )
+        elif args.command == "pin":
+            from diagnose import restart
+
+            result = restart.pin(args.manifest)
+        elif args.command == "replay" and any([args.at, args.manifest, args.sha256]):
+            if not all([args.at, args.manifest, args.sha256]):
+                parser.error("restart requires --at, --manifest and --sha256")
+            from diagnose import restart
+
+            result = restart.resume(args.key, args.at, args.manifest, args.sha256)
         elif args.command == "prepare-lab":
             result = [
                 dispatch({"op": "prepare_case", "scope": "lab", "case": k})
