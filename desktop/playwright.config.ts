@@ -12,7 +12,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: "npm run dev",
+    command: "EMPEIRIA_TEST=1 npm run dev",
     url: "http://127.0.0.1:1420",
     reuseExistingServer: false,
     timeout: 20000,

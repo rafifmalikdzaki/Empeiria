@@ -74,7 +74,15 @@ export function Inspector({
   const description = run.groups.every((g) => g.level === "warning") ? "Warnings" : "Diagnostics"
   useEffect(() => {
     const box = scroll.current
-    if (box) box.scrollTop = tab === "chat" ? box.scrollHeight : 0
+    if (!box) return
+    const last = box.querySelector(".exchange:last-child")
+    box.scrollTop =
+      tab === "chat" && last
+        ? Math.max(
+            0,
+            box.scrollTop + last.getBoundingClientRect().top - box.getBoundingClientRect().top - 18,
+          )
+        : 0
   }, [messages, tab, selected])
   async function ask(question: string) {
     if (busy || !question.trim()) return
@@ -271,14 +279,17 @@ export function Inspector({
                     ? "External mode sends your question and the built-in example to a configured provider."
                     : "Local search uses the recorded events. Ask about a warning, exit code or event number."}
                 </p>
-                {["What did the report omit?", "What was the exit code?", "Show the final answer"].map(
-                  (q) => (
-                    <button key={q} className="suggestion" onClick={() => ask(q)}>
-                      {q}
-                      <ArrowUpRight size={14} />
-                    </button>
-                  ),
-                )}
+                {[
+                  "What did the report omit?",
+                  "Show the full timeline",
+                  "What was the exit code?",
+                  "Show the final answer",
+                ].map((q) => (
+                  <button key={q} className="suggestion" onClick={() => ask(q)}>
+                    {q}
+                    <ArrowUpRight size={14} />
+                  </button>
+                ))}
               </>
             )}
             {messages.map(({ question, reply, error }, i) => (
@@ -286,9 +297,18 @@ export function Inspector({
                 <Message className="bubble">{question}</Message>
                 {reply ? (
                   <Message className="assistant-message">
-                    <strong>{reply.source === "local" ? "Local evidence" : "External model"}</strong>
-                    <div>{reply.text}</div>
-                    <Citations jump={jump} numbers={reply.numbers} />
+                    <div className="section-line">
+                      <strong>
+                        {reply.source === "local" ? "Local evidence" : "External suggestion"}
+                      </strong>
+                      <CopyButton title="Copy answer" value={reply.text} onError={shell.notify} />
+                    </div>
+                    {reply.source === "external" && (
+                      <small>
+                        Check these claims against the events. Links show which event numbers exist.
+                      </small>
+                    )}
+                    <Answer reply={reply} jump={jump} />
                   </Message>
                 ) : error ? (
                   <p role="alert">{error}</p>
@@ -380,6 +400,39 @@ function DiagnosticBlock({ group: g, jump }: { group: Diagnostic; jump: (n: numb
     </div>
   )
 }
+function Answer({ reply, jump }: { reply: Reply; jump: (n: number) => void }) {
+  if (reply.source === "local" && /^Events \d+–\d+ of \d+ · UTC/.test(reply.text)) {
+    return (
+      <div className="reply-timeline">
+        {reply.text.split("\n").map((line, i) => {
+          const match = /^#(\d+) (.*?) · (.*?) · (.*)$/.exec(line)
+          if (!match || !reply.numbers.includes(+match[1])) return <p key={i}>{line}</p>
+          return (
+            <button
+              key={i}
+              className="timeline-link"
+              aria-label={"Go to event " + match[1]}
+              onClick={() => jump(+match[1])}
+            >
+              <span>#{match[1]}</span>
+              <span>
+                {match[2]} · {label(match[3])}
+              </span>
+              <span>{match[4]}</span>
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+  return (
+    <>
+      <div>{reply.text}</div>
+      <Citations jump={jump} numbers={reply.numbers} />
+    </>
+  )
+}
+
 function Citations({ numbers, jump }: { numbers: number[]; jump: (n: number) => void }) {
   return numbers.length ? (
     <div className="citations">

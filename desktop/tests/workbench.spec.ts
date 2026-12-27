@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto"
 import { test, expect } from "@playwright/test"
 
 test.beforeEach(async ({ page }) => {
+  await page.setExtraHTTPHeaders({ "X-Example-Workspace": randomUUID() })
   await page.goto("/")
   await expect(page.getByRole("heading", { name: "Run timeline" })).toBeVisible()
 })
@@ -160,18 +162,7 @@ test("reviews a shared sample blindly with a confirmed clean disagreement", asyn
   await dialog.getByLabel("Category").selectOption("tool use")
   await dialog.getByRole("button", { name: "Add fault" }).click()
   await dialog.getByRole("button", { name: "Submit review" }).click()
-  async function finish() {
-    await expect(dialog).toHaveCount(0)
-    for (let i = 0; i < 5; i++) {
-      await expect(page.getByRole("button", { name: /Review sample|Measure sample/ })).toBeVisible()
-      const next = page.getByRole("button", { name: "Review sample" })
-      if (!(await next.isVisible())) break
-      await next.click()
-      await dialog.getByRole("button", { name: "No fault observed" }).click()
-      await expect(dialog).toHaveCount(0)
-    }
-  }
-  await finish()
+  await expect(page.getByText("1 of 1 reviewed")).toBeVisible()
   await page.getByRole("button", { name: "Measure sample" }).click()
   await expect(page.getByText("Clean alarm rate")).toBeVisible()
   await page.getByRole("button", { name: /Example workspace/ }).click()
@@ -184,9 +175,20 @@ test("reviews a shared sample blindly with a confirmed clean disagreement", asyn
   await expect(dialog.getByText("Select evidence")).toBeVisible()
   expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
   await dialog.getByRole("button", { name: "No fault observed" }).click()
-  await finish()
+  await expect(page.getByText("1 of 1 reviewed")).toBeVisible()
   await page.getByLabel("Compare sample with").fill("reader")
   await page.getByRole("button", { name: "Compare sample" }).click()
-  await expect(page.getByText(/agreement across \d+ session/)).toBeVisible()
+  await expect(page.getByText(/0% agreement across 1 session/)).toBeVisible()
   await expect(page.getByText(/peer · No fault \/ reader · Tool use · #1 \(unknown\)/)).toBeVisible()
+})
+
+test("asks for every event inline and follows a collapsed occurrence", async ({ page }) => {
+  await page.getByRole("button", { name: "Conversation" }).click()
+  await page.getByRole("button", { name: "Show the full timeline" }).click()
+  await expect(page.getByText(/Events 1–8 of 8/)).toBeVisible()
+  await expect(page.getByRole("button", { name: /Go to event \d+$/ })).toHaveCount(8)
+  await expect(page.getByRole("button", { name: "Copy answer" })).toBeVisible()
+  await page.getByRole("button", { name: "Go to event 3", exact: true }).click()
+  await expect(page.getByText("Event #3", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: /Event 3,/ })).toBeVisible()
 })
