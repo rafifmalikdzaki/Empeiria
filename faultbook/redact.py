@@ -2,6 +2,8 @@
 
 import hashlib
 import re
+from bisect import bisect_left, bisect_right
+from itertools import accumulate
 
 LIMIT = 20_000
 MASK = "[REDACTED]"
@@ -50,6 +52,22 @@ def text(value, *, truncate=True):
         digest = hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()
         return value[:LIMIT] + f"...[cut, sha256={digest}]"
     return value
+
+
+def redact_slices(parts):
+    """Mask fragments if a credential spans multiple streamed text parts."""
+    if len(parts) < 2:
+        return
+    values = [part["text"] for part in parts]
+    joined = "".join(values)
+    ends = list(accumulate(len(v) for v in values))
+    for pattern in (_PEM, _URL, _HEADER, _AUTH, _ASSIGNMENT, _TOKEN):
+        for match in pattern.finditer(joined):
+            first = bisect_right(ends, match.start())
+            last = bisect_left(ends, match.end())
+            if first != last:
+                for part in parts[first : last + 1]:
+                    part["text"] = MASK
 
 
 def clean(value, *, truncate=True):

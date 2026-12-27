@@ -347,6 +347,52 @@ class Import(unittest.TestCase):
         self.assertEqual(len(self.runs()), 1)
         self.assertEqual(list(self.home.iterdir()), [self.home / "events"])
 
+    def test_split_stream_credentials_do_not_escape_per_event_redaction(self):
+        self.load(
+            ndjson(
+                header("events"),
+                event("meta", trajectory={"agent": AGENT}),
+                event(
+                    "e1",
+                    action={
+                        "action_id": "x",
+                        "name": "read",
+                        "output": [{"text": "api_"}],
+                    },
+                ),
+                event(
+                    "e2",
+                    action={"action_id": "x", "output": [{"text": "key=FAKE_SPLIT"}]},
+                ),
+                event(
+                    "e3",
+                    step={
+                        "source": "agent",
+                        "content": [{"text": "-----BEGIN PRIVATE KEY-----\n"}],
+                    },
+                    response_id="r",
+                ),
+                event(
+                    "e4",
+                    step={
+                        "source": "agent",
+                        "content": [{"text": "FAKE_PEM\n-----END PRIVATE KEY-----"}],
+                    },
+                    response_id="r",
+                ),
+                event(
+                    "e5",
+                    step={
+                        "source": "agent",
+                        "content": [{"text": "unrelated response"}],
+                    },
+                    response_id="other",
+                ),
+            )
+        )
+        (rows,) = self.runs().values()
+        self.assertIn("unrelated response", str(rows))
+
     def test_import_twice_never_splices_runs(self):
         payload = json.dumps(legacy()).encode()
         self.load(payload)

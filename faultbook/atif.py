@@ -9,12 +9,13 @@ import io
 import json
 import re
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from . import store
 from .inputs import document, parse
-from .redact import clean
+from .redact import clean, redact_slices
 
 LEGACY = "ATIF-v1.8"
 CURRENT = "ATIF-v2.0"
@@ -113,6 +114,9 @@ class _Run:
             reference["session_id"] = _id(self.session_id)
         if self.trajectory_id is not None:
             reference["trajectory_id"] = _id(self.trajectory_id)
+        when = _time(source.get("timestamp"))
+        if when is None and reference.get("timestamp") is not None:
+            reference["local_timestamp"] = reference.pop("timestamp")
         agent = self.header.get("agent", {}).get("name", "unknown")
         return store.event(
             agent,
@@ -120,7 +124,7 @@ class _Run:
             kind,
             outcome,
             "import",
-            when=_time(source.get("timestamp")),
+            when=when,
             data={"source": reference, **data},
         )
 
@@ -284,6 +288,30 @@ def _legacy(doc, parent=None):
         yield from _legacy(sub, run)
 
 
+def _protect_fragments(records):
+    # A response or tool output can span many event records. Do this before
+    # sanitizing rows one at a time, while the original boundaries still exist.
+    streams = defaultdict(list)
+    turn = 0
+    for ref, event in records:
+        step = _object(event.get("step", {}))
+        if step.get("source") in {"user", "system"}:
+            turn += 1
+        key = ("message", step.get("source"), ref.get("response_id") or turn)
+        for part in _items(step.get("content", [])):
+            if "text" in part:
+                streams[key].append(part)
+        actions = _items(step.get("actions", []))
+        if "action" in event:
+            actions.append(_object(event["action"]))
+        for action in actions:
+            for part in _items(action.get("output", [])):
+                if "text" in part:
+                    streams["action", _id(action["action_id"])].append(part)
+    for parts in streams.values():
+        redact_slices(parts)
+
+
 def _current(meta, lines):
     if meta["schema_version"] != CURRENT or meta["document_type"] not in {
         "events",
@@ -379,6 +407,8 @@ def _current(meta, lines):
     if not runs:
         raise ValueError("no trajectories")
     for run in runs.values():
+        if streaming:
+            _protect_fragments(run.records)
         if (
             not streaming
             and "step_count" in run.header
