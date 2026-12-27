@@ -87,6 +87,8 @@ class Library(PrivateHome):
         library.rebuild()
         self.assertEqual(outside.read_text(), "keep")
         self.assertFalse(path.is_symlink())
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertTrue(path.read_bytes().startswith(b"SQLite format 3\0"))
 
     def test_merge_is_opt_in_and_preserves_original_signatures(self):
         for i in ["a", "b"]:

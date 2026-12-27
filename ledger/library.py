@@ -3,7 +3,9 @@
 import itertools
 import os
 import re
+import shutil
 import sqlite3
+import tempfile
 import time
 import uuid
 from collections import defaultdict
@@ -192,23 +194,35 @@ def rebuild():
         store.directory(create=True, area="review") as folder,
     ):
         # Never let SQLite open trace-controlled files or sidecars.
-        if hasattr(db, "serialize"):
-            name = "tmp-" + uuid.uuid4().hex
-            fd = os.open(
-                name,
-                os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW,
-                0o600,
-                dir_fd=folder,
-            )
-            try:
-                with os.fdopen(fd, "wb") as fh:
+        name = "tmp-" + uuid.uuid4().hex
+        fd = os.open(
+            name,
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW,
+            0o600,
+            dir_fd=folder,
+        )
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                if hasattr(db, "serialize"):
                     fh.write(db.serialize())
-                    fh.flush()
-                    os.fsync(fh.fileno())
-                os.replace(name, "search.sqlite", src_dir_fd=folder, dst_dir_fd=folder)
-            except BaseException:
+                else:
+                    # Python 3.9 and 3.10 only expose the online backup API.
+                    with tempfile.TemporaryDirectory() as private:
+                        path = os.path.join(private, "snapshot")
+                        with closing(sqlite3.connect(path)) as copy:
+                            db.backup(copy)
+                        with open(path, "rb") as snapshot:
+                            shutil.copyfileobj(snapshot, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(name, "search.sqlite", src_dir_fd=folder, dst_dir_fd=folder)
+            os.fsync(folder)
+        except BaseException:
+            try:
                 os.unlink(name, dir_fd=folder)
-                raise
+            except FileNotFoundError:
+                pass
+            raise
     return len(records)
 
 
