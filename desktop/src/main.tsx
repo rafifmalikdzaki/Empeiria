@@ -425,9 +425,15 @@ function App() {
             The wrapper stores redacted output and the process exit under ~/.fault-ledger. Reload the
             session list afterward.
           </p>
+          <h3>Try the recorder here</h3>
+          <p>
+            Record a local Python check with seven rows instead of eight. It deliberately exits with code
+            3. No agent or API key is needed.
+          </p>
           <div className="modal-actions">
             <button
-              className="btn primary"
+              className="btn secondary"
+              disabled={pending}
               onClick={() => {
                 changeScope("personal")
                 setModal(null)
@@ -435,6 +441,20 @@ function App() {
               }}
             >
               Refresh sessions
+            </button>
+            <button
+              className="btn primary"
+              disabled={pending}
+              onClick={() =>
+                perform(async () => {
+                  const entry = await api<Ref>({ op: "sample_capture", scope: "personal" })
+                  refresh()
+                  open(entry, "personal")
+                  setNotice("Sample recorded. The check exited with code 3.")
+                })
+              }
+            >
+              {pending ? "Recording…" : "Record sample check"}
             </button>
           </div>
         </Modal>

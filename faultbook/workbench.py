@@ -199,6 +199,12 @@ def _dispatch(req, collection):
             "categories": labels.CATEGORIES,
             "external": bool(provider.credential()) and collection == "example",
         }
+    if action == "sample_capture":
+        if collection != "personal" or req.keys() - {"op", "scope"}:
+            raise ValueError("the sample is a fixed command in the local workspace")
+        from . import sample
+
+        return sample.record()
     if action == "import":
         if collection != "personal":
             raise ValueError("import into personal ledger only")

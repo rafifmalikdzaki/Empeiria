@@ -52,3 +52,20 @@ class DesktopEngine(PrivateHome):
         self.assertEqual(response.returncode, 0, response.stderr)
         self.assertEqual(json.loads(response.stdout)["events"][0]["level"], "warning")
         self.assertEqual(request({"op": "run", "command": "pwd"}).returncode, 2)
+        check = request({"op": "sample_capture", "scope": "personal"})
+        self.assertEqual(check.returncode, 0, check.stderr)
+        detail = json.loads(
+            request({"op": "inspect", **json.loads(check.stdout)}).stdout
+        )
+        self.assertEqual(detail["capture"], "wrapper")
+        self.assertEqual(detail["exit_code"], 3)
+        self.assertEqual(detail["events"][0]["kind"], "run_start")
+        self.assertEqual(detail["events"][-1]["kind"], "run_end")
+        self.assertTrue(any("rows" in g["quote"] for g in detail["groups"]))
+        for bad in (
+            {"command": "echo synthetic"},
+            {"scope": "lab"},
+            {"path": "./something"},
+        ):
+            self.assertEqual(request({"op": "sample_capture", **bad}).returncode, 2)
+        self.assertEqual(len(list((self.home / "events").glob("*.jsonl"))), 2)

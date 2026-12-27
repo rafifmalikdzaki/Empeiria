@@ -139,3 +139,12 @@ test("imports a local ATIF session, preserving unknown exit and escaped message 
   await expect(page.getByText(/<img onerror=alert/).first()).toBeVisible()
   await expect(page.locator("img[onerror]")).toHaveCount(0)
 })
+
+test("records an isolated failing example and opens its actual wrapper trace", async ({ page }) => {
+  await page.getByRole("button", { name: "Record a run" }).click()
+  await page.getByRole("button", { name: "Record sample check" }).click()
+  await expect(page.getByText("Exit 3", { exact: true })).toBeVisible()
+  await expect(page.getByText("Wrapper", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(/expected 8 rows, found 7/i).first()).toBeVisible()
+  await expect(page.getByText(/No final message was captured/)).toBeVisible()
+})
