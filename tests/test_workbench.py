@@ -247,6 +247,42 @@ class Workbench(PrivateHome):
             "not replayable",
         )
 
+    def test_example_titles_are_readable_and_quotes_stay_in_stored_events(self):
+        view = dispatch({"op": "inspect", "scope": "example"})
+        notice, error = view["groups"]
+        self.assertIn("source files", notice["detail"])
+        self.assertEqual(error["title"], "Sample import failed")
+        self.assertIn("expected 8 rows, got 7", error["detail"])
+        self.assertIn(error["quote"], view["events"][3]["summary"])
+        self.assertEqual(view["events"][3]["data"]["name"], "sample import")
+        self.assertEqual(view["events"][4]["summary"], "importer.py")
+
+    def test_matching_errors_from_different_tools_remain_separate(self):
+        for tool in ("read", "write"):
+            self.send("tool_result", "error", name=tool, output="denied")
+        view = dispatch({"op": "inspect", "run_id": "sample"})
+        self.assertEqual(
+            [g["title"] for g in view["groups"]], ["Read failed", "Write failed"]
+        )
+
+    def test_cross_run_is_opt_in_and_preserves_source_attribution(self):
+        for name in ("a", "b"):
+            self.send("tool_result", "error", run=name, name="test", output="denied")
+        local = dispatch({"op": "detect", "run_id": "a"})
+        self.assertEqual(local["coverage"]["repeated_fault"], "not_observable")
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "empeiria.py"), "detect", "a", "--cross-run"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        findings = json.loads(result.stdout)["findings"]
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(
+            set(findings[0]["found_by"]), {"rule:repeated_fault", "rule:tool_failure"}
+        )
+
     def test_registered_lab_choices_and_example_key_are_scoped(self):
         with patch.dict(os.environ, {"EMPEIRIA_EXAMPLE_KEY": "fake-local"}):
             self.assertEqual(len(dispatch({"op": "case_ids", "scope": "lab"})), 10)

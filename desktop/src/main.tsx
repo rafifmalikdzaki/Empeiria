@@ -251,8 +251,14 @@ function App() {
               {onSessions ? "Sessions" : "Faultbook"}
             </button>
             <ChevronRight size={14} />
-            <span className="strong">{onSessions ? (ref?.agent ?? locations[scope]) : page}</span>
-            {onSessions && ref && (
+            <span className="strong">
+              {onSessions
+                ? effective === "example"
+                  ? "Inventory import"
+                  : (ref?.agent ?? locations[scope])
+                : page}
+            </span>
+            {onSessions && ref && effective !== "example" && (
               <>
                 <span className="run-id">{shorten(ref.run_id)}</span>
                 <CopyButton title="Copy run ID" value={ref.run_id} onError={setNotice} />

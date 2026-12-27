@@ -57,6 +57,7 @@ function preview(row: Row) {
   if (row.kind === "run_start" && Array.isArray(row.data.command))
     return row.data.command.slice(0, 4).join(" ")
   if (row.role === "final") return msg
+  if (row.kind === "tool_result" && typeof row.data.output === "string") return row.data.output
   if (row.summary.startsWith('{"usage":')) {
     try {
       const usage = JSON.parse(row.summary).usage

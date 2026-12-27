@@ -75,6 +75,9 @@ def inspect(run):
     view = run.view()
     groups = OrderedDict()
     for event in view["events"]:
+        data = event["data"]
+        if event["kind"] == "file_change" and isinstance(data.get("path"), str):
+            event["summary"] = data["path"]
         if event["level"] not in ("warning", "error"):
             continue
         raw = event["summary"]
@@ -82,11 +85,37 @@ def inspect(run):
             raw = raw[9:]
         raw = _TIME.sub("", raw.strip())
         info = note(raw)
+        if event["kind"] == "tool_result" and event["level"] == "error":
+            name = data.get("name")
+            name = name.strip()[:80] if isinstance(name, str) else ""
+            result = data.get("error") or data.get("output")
+            if isinstance(result, str) and result.strip():
+                raw = result.strip()
+                info = (
+                    (name[:1].upper() + name[1:] if name else "Tool") + " failed",
+                    "The tool reported “" + raw[:320] + "”."
+                    if len(raw) <= 320
+                    else "The tool reported “" + raw[:320] + "…”.",
+                )
+        elif (
+            event["kind"] == "run_end"
+            and type(data.get("exit_code")) is int
+            and data["exit_code"]
+        ):
+            info = (
+                f"Exit code {data['exit_code']}",
+                "The process exited unsuccessfully. Check the preceding output for a cause.",
+            )
+        elif raw == "WARN Local index unavailable, reading source files":
+            info = (
+                "Local index unavailable",
+                "The importer switched to reading source files. The trace gives no timing for the fallback.",
+            )
         title, detail = info or (
             re.sub(r"^(?:WARN(?:ING)?|ERROR)\s*:?\s*", "", raw)[:105] or event["kind"],
             "The event records a diagnostic. Its underlying cause and effect on the task are unknown.",
         )
-        key = event["level"], raw
+        key = event["level"], title, raw
         groups.setdefault(
             key,
             {
