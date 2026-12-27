@@ -18,6 +18,7 @@ FILES = {
         "runs",
         "store",
         "timeline",
+        "transfer_report",
         "workbench",
     ],
     "detect": ["flags", "reviewer", "rules", "scoring"],

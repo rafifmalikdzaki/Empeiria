@@ -85,33 +85,18 @@ def _report(name):
             os.fdopen(fd, "rb", closefd=False) as stream,
         ):
             raw = stream.read(2 * 1024 * 1024 + 1)
-            if len(raw) > 2 * 1024 * 1024:
-                raise ValueError("unexpected summary size")
-            result = parse(raw)
+            try:
+                if len(raw) > 2 * 1024 * 1024:
+                    raise ValueError("unexpected summary size")
+                result = parse(raw)
+            except (ValueError, RecursionError, OverflowError):
+                if name != "transfer":
+                    raise
+                result = None
         if name == "transfer":
-            if (
-                result.get("status") != "complete"
-                or result.get("final") is not True
-                or result["attempts"] != 1080
-            ):
-                raise ValueError("not a final transfer result")
-            return {
-                "complete": True,
-                **{
-                    k: result[k]
-                    for k in (
-                        "status",
-                        "attempts",
-                        "overall",
-                        "primary",
-                        "by_worker",
-                        "rejected",
-                        "review_minutes",
-                        "verdict",
-                        "estimated_timeouts",
-                    )
-                },
-            }
+            from .transfer_report import completion
+
+            return completion(None if "aborted.json" in files else result)
         return {
             "complete": True,
             "feasible": result["feasible"],

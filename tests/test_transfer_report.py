@@ -1,0 +1,99 @@
+"""The reader trusts no attempt-level data, including during an active evaluation."""
+
+import copy
+import json
+
+from faultbook.workbench import dispatch
+from studies import transfer
+from tests.support import PrivateHome
+
+
+class TransferReport(PrivateHome):
+    @classmethod
+    def setUpClass(cls):
+        # Build a synthetic completion in memory, using only public rehearsal tasks.
+        scores = transfer.rehearsal()
+        del scores["uses_model"]
+        scores.update(
+            status="complete",
+            final=True,
+            verified_sample_count=1296,
+            review_minutes=0.0,
+            estimated_timeouts=0,
+            sha256="a" * 64,
+            attempts_sha256="b" * 64,
+            rejected={
+                arm: plan["rejected"] for arm, plan in transfer.learn([]).items()
+            },
+        )
+        cls.fixture = scores
+
+    def setUp(self):
+        super().setUp()
+        folder = self.home / "study" / "transfer"
+        folder.mkdir(parents=True, mode=0o700)
+        self.file = folder / "completion.json"
+        self.file.touch(mode=0o600)
+        (folder / "seed.json").symlink_to(folder / "never-open")
+        (folder / "attempt-0001.json").symlink_to(folder / "never-open")
+
+    def report(self, data):
+        self.file.write_text(json.dumps(data))
+        return dispatch({"op": "studies"})["transfer"]
+
+    def test_completion_exposes_aggregate_sample_counts_and_paired_effects_only(self):
+        view = self.report({**self.fixture, "unrelated": "private value"})
+        self.assertTrue(view["complete"])
+        self.assertEqual(view["verified_sample_count"], 1296)
+        self.assertEqual(view["projects"], 12)
+        self.assertEqual(view["primary"], view["by_worker"]["C"]["full_vs_reported"])
+        self.assertIn("vs_baseline", view["overall"]["evidence_free"])
+        self.assertNotIn("private value", str(view))
+        self.assertNotIn("sha256", str(view))
+        self.assertNotIn("attempt-", str(view))
+
+    def test_inconsistent_or_unfinished_receipts_never_expose_scores(self):
+        for path, value in [
+            ("verified_sample_count", 1295),
+            ("attempts", 1079),
+            ("final", 1),
+            ("by_worker", ["A", "B", "C"]),
+            ("verdict", "All workers agreed with the harness."),
+            ("projects", 13),
+            ("status", "rehearsal"),
+            ("sha256", "invalid"),
+            ("primary.estimate", 0.5),
+            ("overall.full.n", True),
+            ("by_worker.A.reported.n", 71),
+            ("by_worker.C.extra_sampling.input", 222),
+            ("overall.full.safety_failures", 1),
+            ("overall.baseline.timeouts", 220),
+            ("overall.baseline.success", 0.99),
+            ("overall.full.breakages", 250),
+            ("overall.full.vs_baseline.interval", [0.9, -0.8]),
+            ("overall.full_vs_reported.estimate", -0.7),
+            ("by_worker.B.evidence_free.seconds", -1),
+            ("by_worker.C.full.output", 512 * 72 + 1),
+            ("by_worker.B.reported.recurrences_per_100", 20.3),
+            ("overall.reported.extra", "secret key"),
+            ("rejected.reported", [{"check": "stale", "reason": 1}]),
+        ]:
+            with self.subTest(path=path):
+                result = copy.deepcopy(self.fixture)
+                *parents, key = path.split(".")
+                node = result
+                for field in parents:
+                    node = node[field]
+                node[key] = value
+                self.assertEqual(
+                    self.report(result),
+                    {"complete": False, "attempts": 0, "status": "inconsistent"},
+                )
+
+    def test_unreadable_and_conflicting_completion_keep_other_studies_available(self):
+        self.file.write_text("{")
+        view = dispatch({"op": "studies"})
+        self.assertEqual(view["transfer"]["status"], "inconsistent")
+        self.assertIn("capture", view)
+        (self.file.parent / "aborted.json").touch(mode=0o600)
+        self.assertEqual(self.report(self.fixture)["status"], "inconsistent")
