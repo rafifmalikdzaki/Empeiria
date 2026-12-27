@@ -164,6 +164,22 @@ class Timeline(unittest.TestCase):
         self.assertIn("No runs", self.cli("timeline", "--list").stdout)
         self.assertFalse(self.home.exists())
 
+    def test_full_does_not_truncate_the_already_redacted_record(self):
+        self.send("long", "first" * 3000, other="second" * 2000 + "safe tail")
+        result = self.cli("timeline", "long", "--full")
+        self.assertTrue("safe tail" in result.stdout)
+
+    def test_torn_write_does_not_destroy_the_next_record(self):
+        self.send("after-crash", "before")
+        (path,) = self.files()
+        with path.open("ab") as stream:
+            stream.write(b'{"incomplete":')
+        self.send("after-crash", "recovered")
+        result = self.cli("timeline", "after-crash", code=2)
+        self.assertIn("before", result.stdout)
+        self.assertIn("recovered", result.stdout)
+        self.assertIn("incomplete", result.stderr)
+
     def test_malformed_line_is_reported_and_not_echoed(self):
         self.send("ok", "first")
         (path,) = self.files()

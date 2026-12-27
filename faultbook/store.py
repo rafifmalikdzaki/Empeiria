@@ -97,7 +97,7 @@ def directory(create=False):
 @contextmanager
 def record_file(folder, name, *, append=False):
     flags = os.O_NONBLOCK | os.O_NOFOLLOW
-    flags |= os.O_WRONLY | os.O_APPEND | os.O_CREAT if append else os.O_RDONLY
+    flags |= os.O_RDWR | os.O_APPEND | os.O_CREAT if append else os.O_RDONLY
     fd = os.open(name, flags, 0o600, dir_fd=folder)
     try:
         info = os.fstat(fd)
@@ -131,6 +131,10 @@ def append(row):
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(0.002)
+        # Isolate an interrupted prior write without discarding evidence.
+        size = os.fstat(fd).st_size
+        if size and os.pread(fd, 1, size - 1) != b"\n":
+            payload = b"\n" + payload
         remaining = memoryview(payload)
         while remaining:
             written = os.write(fd, remaining)

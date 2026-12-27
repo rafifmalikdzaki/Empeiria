@@ -24,7 +24,10 @@ class _Entry(NamedTuple):
 def _safe(value):
     # Physical line boundaries belong only to the renderer. This also escapes
     # control codes, bidi overrides and literal ANSI/OSC terminal sequences.
-    return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in text(str(value)))
+    return "".join(
+        c if c.isprintable() else ascii(c)[1:-1]
+        for c in text(str(value), truncate=False)
+    )
 
 
 def _stamp(seconds):
@@ -154,7 +157,7 @@ def _render(target, rows, full):
     print()
     print(f"{'Time':23}  {'Event':8}  {'Via':7}  {'Kind':14}  {'Status':7}  Evidence")
     for row in rows:
-        data = clean(row["data"])
+        data = clean(row["data"], truncate=False)
         source = data.get("source")
         stamp = _stamp(row["time"])
         if (

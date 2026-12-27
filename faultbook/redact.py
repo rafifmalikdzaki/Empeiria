@@ -35,7 +35,7 @@ KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
 _PEM = re.compile(KEY_START.pattern + ".*?(?:" + KEY_END.pattern + r"|\Z)", re.DOTALL)
 
 
-def text(value):
+def text(value, *, truncate=True):
     value = _PEM.sub(MASK, value)
     if "://" in value:
         value = _URL.sub(r"\1" + MASK + "@", value)
@@ -43,23 +43,25 @@ def text(value):
     if ":" in value or "=" in value or "-" in value:
         value = _ASSIGNMENT.sub(r"\g<prefix>" + MASK, value)
     value = _TOKEN.sub(MASK, value)
-    if len(value) > LIMIT:
+    if truncate and len(value) > LIMIT:
         digest = hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()
         return value[:LIMIT] + f"...[cut, sha256={digest}]"
     return value
 
 
-def clean(value):
+def clean(value, *, truncate=True):
     if isinstance(value, dict):
         return {
-            text(k): MASK if _SECRET_KEY.search(k) else clean(v)
+            text(k, truncate=truncate): MASK
+            if _SECRET_KEY.search(k)
+            else clean(v, truncate=truncate)
             for k, v in value.items()
         }
     if isinstance(value, list):
         result = []
         mask_next = False
         for item in value:
-            result.append(MASK if mask_next else clean(item))
+            result.append(MASK if mask_next else clean(item, truncate=truncate))
             mask_next = (
                 isinstance(item, str)
                 and item.startswith("-")
@@ -68,5 +70,5 @@ def clean(value):
             )
         return result
     if isinstance(value, str):
-        return text(value)
+        return text(value, truncate=truncate)
     return value
