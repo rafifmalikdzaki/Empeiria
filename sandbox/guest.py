@@ -72,7 +72,8 @@ def returned(value):
     try:
         text = json.dumps(value, allow_nan=False, ensure_ascii=False, separators=(",",":"))
         if len(text.encode()) <= 1024:
-            return {"value":value}
+            # Freeze the value before the next call can mutate it.
+            return {"value": json.loads(text)}
     except (TypeError,ValueError,OverflowError):
         pass
     return {"error":"InvalidJSON", "line":None}

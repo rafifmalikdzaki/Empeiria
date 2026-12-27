@@ -30,7 +30,7 @@ The first three checks for reports use the same exit, nonempty and cited-evidenc
 
 ## Test a Python function
 
-In **Scratchpad**, write `def solve(value):` and define one to six input and expected-return pairs. Each side takes one finite JSON value with unique object keys, up to eight nested containers and 1,024 UTF-8 bytes. For example, `[3,1,2]` and `[1,2,3]` test a sort. A string needs quotes. Return a JSON-compatible value from the function. Printed text is discarded. All inputs for an attempt share one fresh interpreter, so module state can persist between tests in that attempt.
+In **Scratchpad**, write `def solve(value):` and define one to six input and expected-return pairs. Each side takes one finite JSON value with unique object keys, up to eight nested containers and 1,024 UTF-8 bytes. For example, `[3,1,2]` and `[1,2,3]` test a sort. A string needs quotes. Return a JSON-compatible value from the function. Printed text is discarded. All inputs for an attempt share one fresh interpreter, so module state can persist between tests in that attempt. The runner snapshots each return before the next call can change it.
 
 The host checks the result independently of the Python process exit. A boolean differs from an integer and an integer differs from a decimal. Object key order is ignored. The three bundled Python repairs have four fixed inputs each and accept booleans or integers between −9,999 and 9,999. A changed draft is marked until another run. Comparing different scratchpad tests displays **Different tests** in place of a score change.
 

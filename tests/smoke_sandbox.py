@@ -56,6 +56,26 @@ def main():
     ]
     assert attempt.returns == ["[1,2]", "true", '{"n":1,"v":null}']
     print("Private inputs and typed returns verified.", flush=True)
+    # A later call must not rewrite a previous observation through a shared list.
+    accumulating = """
+seen = {"items": []}
+
+def solve(value):
+    seen["items"].append(value)
+    return seen
+"""
+    snapshots = ['{"items":[1]}', '{"items":[1,2]}']
+    attempt = isolation.evaluate(
+        custom,
+        accumulating,
+        [
+            {"input": str(index), "expected": expected}
+            for index, expected in enumerate(snapshots, 1)
+        ],
+    )
+    assert attempt.returns == snapshots, attempt.returns
+    assert all(c.passed for c in attempt.checks)
+    print("Each mutable result captured at return time.", flush=True)
     case = catalog.CASES["exits"]
     sample = """
 import os, socket
