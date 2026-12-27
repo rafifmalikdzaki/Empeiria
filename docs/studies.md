@@ -1,6 +1,6 @@
 # Empeiria study plans
 
-These are prospective protocols. No outcomes are assumed. The software can run a local rehearsal with generated examples. A rehearsal cannot enter a confirmatory table. Keep trials, keys, responses and participants outside Git.
+These are prospective protocols. No outcomes are assumed. The software can run a local rehearsal with generated examples. A rehearsal cannot enter a confirmatory table. Keep trials, keys, responses and participants outside Git. See the [offline collection guide](collection.md) for prerequisites, command order, approvals and audit checks.
 
 ## Study 1 · Capture
 
