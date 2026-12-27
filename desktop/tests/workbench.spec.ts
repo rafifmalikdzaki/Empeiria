@@ -498,3 +498,17 @@ test("fits timeline controls and keeps marker targets separate at small widths",
   await page.getByRole("button", { name: "Locate event 4", exact: true }).click()
   await expect(page.getByText("Event #4", { exact: true })).toBeVisible()
 })
+
+test("keeps utilities mentioned only in non-UI files out of the stylesheet", async ({ page }) => {
+  // This sentinel occurs only in this test. Scanning tests and build scripts
+  // would unexpectedly generate a new CSS rule for the application.
+  const padding = await page.evaluate(() => {
+    const element = document.createElement("div")
+    element.className = "pt-[347px]"
+    document.body.append(element)
+    const value = getComputedStyle(element).paddingTop
+    element.remove()
+    return value
+  })
+  expect(padding).toBe("0px")
+})
