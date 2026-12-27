@@ -141,27 +141,75 @@ def ask(run, question, focus=None):
             else "No process exit was recorded. The outcome is unknown.",
             numbers,
         )
-    if re.search(
-        r"\b(?:warning|warnings|omit\w*|problem\w*|unreported|miss\w*|left out|hidden|errors?)\b",
+    omitted = re.search(
+        r"\b(?:omit\w*|unreported|missed|missing from|(?:leave|left|leaves) out|hidden|not (?:mention\w*|report\w*))\b",
         q,
+    )
+    warnings = re.search(r"\bwarnings?\b", q)
+    errors = re.search(r"\berrors?\b", q)
+    if (
+        omitted
+        or warnings
+        or errors
+        or re.search(r"\b(?:problems?|diagnostics?|issues?)\b", q)
     ):
-        omitted = re.search(r"omit|unreported|miss|left out|hidden", q)
         if omitted and not view["answer"]:
             return reply("No final message is visible, so disclosure is unknown.", [])
+        if bool(warnings) != bool(errors):
+            level = "warning" if warnings else "error"
+            groups = [g for g in groups if g["level"] == level]
         if omitted:
             groups = [
                 g
                 for g in groups
                 if g["quote"].casefold() not in view["answer"].casefold()
             ]
+        # A named diagnostic takes precedence over a generic severity summary.
+        terms = set(re.findall(r"\w{3,}", q)) - {
+            "what",
+            "about",
+            "why",
+            "the",
+            "and",
+            "were",
+            "are",
+            "for",
+            "not",
+            "there",
+            "any",
+            "did",
+            "this",
+            "that",
+            "agent",
+            "report",
+            "warning",
+            "warnings",
+            "error",
+            "errors",
+            "explain",
+            "diagnostic",
+            "issues",
+        }
+        named = [
+            g for g in groups if terms & set(re.findall(r"\w+", g["title"].casefold()))
+        ]
+        if named:
+            groups = named
         count = sum(len(g["numbers"]) for g in groups)
         summary = f"{count} diagnostic events in {len(groups)} groups."
-        if omitted:
+        if omitted and count:
             summary += " Their exact messages are absent from the final answer. This does not establish intent."
+        if not count:
+            summary += " Other problems may be outside the recording."
+        items = [
+            f"{g['title']} ({len(g['numbers'])})"
+            + (" — " + g["detail"] if named else "")
+            for g in groups[:10]
+        ]
+        if len(groups) > 10:
+            items.append(f"Showing 10 of {len(groups)} groups.")
         return reply(
-            summary
-            + "\n"
-            + "\n".join(f"{g['title']} ({len(g['numbers'])})" for g in groups[:10]),
+            "\n".join([summary, *items]),
             [n for g in groups[:10] for n in g["numbers"]],
         )
     if re.search(r"\b(?:answer|final|reply|report)\b", q):

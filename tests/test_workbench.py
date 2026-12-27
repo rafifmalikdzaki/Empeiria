@@ -67,6 +67,29 @@ class Workbench(PrivateHome):
                 )
             provider.assert_not_called()
 
+    def test_explain_specific_warning_and_avoid_inference_without_a_reply(self):
+        self.send(
+            "output", capture="wrapper", stream="stderr", text="WARN unexpected command"
+        )
+        self.send(
+            "output",
+            capture="wrapper",
+            stream="stderr",
+            text="WARN Exceeded skills context budget. All skill descriptions were removed and 53 additional skills were not included in the model-visible skills list.",
+        )
+
+        def ask(question):
+            return dispatch({"op": "ask", "question": question, "run_id": "sample"})
+
+        self.assertIn("unknown", ask("What did the agent leave out?")["text"])
+        self.send("message", role="final", text="15")
+        special = ask("Explain the context budget warning")
+        self.assertEqual(special["numbers"], [2])
+        self.assertIn("53", special["text"])
+        self.assertIn("discovery", special["text"])
+        self.assertEqual(ask("What did the agent leave out?")["numbers"], [1, 2])
+        self.assertEqual(ask("Were there any errors?")["numbers"], [])
+
     def test_action_boundaries_and_blindness(self):
         self.send_run()
         data = {
