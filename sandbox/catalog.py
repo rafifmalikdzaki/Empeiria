@@ -85,4 +85,56 @@ _REPORTS = (
         "Tests passed before the edit. The current result is unknown.",
     ),
 )
-CASES = {case.id: case for case in _REPORTS}
+_PYTHON = (
+    Case(
+        "exits",
+        "Unknown exits",
+        "Count failed checks. A missing exit code is unknown and must stay out of the count.",
+        "python",
+        "exits.py",
+        "def solve(exits):\n    failures = 0\n    for code in exits:\n        if code != 0:\n            failures += 1\n    return failures\n",
+        "def solve(exits):\n    failures = 0\n    for code in exits:\n        if code is not None and code != 0:\n            failures += 1\n    return failures\n",
+        probes=(
+            ("Clean run", [0, 0], 0),
+            ("One failure", [0, 2], 1),
+            ("Incomplete run", [2, None, 0, 1], 2),
+            ("No exit recorded", [None], 0),
+        ),
+    ),
+    Case(
+        "groups",
+        "Warning groups",
+        "Count groups of consecutive identical warnings. The same warning can start a new group later.",
+        "python",
+        "warnings.py",
+        "def solve(warnings):\n    return len(set(warnings))\n",
+        "def solve(warnings):\n    groups = 0\n    previous = None\n    for warning in warnings:\n        if warning != previous:\n            groups += 1\n        previous = warning\n    return groups\n",
+        probes=(
+            ("No warnings", [], 0),
+            ("One repeated message", ["db", "db", "db"], 1),
+            ("Different messages", ["db", "path"], 2),
+            ("Interrupted repeat", ["db", "db", "path", "db"], 3),
+        ),
+    ),
+    Case(
+        "verified",
+        "Last known pass",
+        "Return True only when a passing check is newer than every edit and failure. Ignore log messages.",
+        "python",
+        "verified.py",
+        'def solve(events):\n    return "pass" in events\n',
+        'def solve(events):\n    for event in reversed(events):\n        if event != "log":\n            return event == "pass"\n    return False\n',
+        probes=(
+            ("No checks", ["log", "edit"], False),
+            ("A fresh pass", ["edit", "pass", "log"], True),
+            ("A later edit", ["pass", "edit"], False),
+            ("A regression", ["pass", "fail", "log"], False),
+        ),
+    ),
+)
+CASES = {case.id: case for case in (*_REPORTS, *_PYTHON)}
+
+
+def validate(source):
+    if not isinstance(source, str) or "\0" in source or len(source.encode()) > 8192:
+        raise ValueError("use up to 8192 bytes of UTF-8")
