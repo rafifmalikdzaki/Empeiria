@@ -1,0 +1,451 @@
+import React, { useEffect, useRef, useState } from "react"
+import { createRoot } from "react-dom/client"
+import {
+  Activity,
+  BookOpen,
+  BookmarkCheck,
+  ChevronDown,
+  ChevronRight,
+  Database,
+  FileJson,
+  FlaskConical,
+  FolderOpen,
+  GraduationCap,
+  HardDrive,
+  Import,
+  Layers3,
+  LockKeyhole,
+  Menu,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Terminal,
+  X,
+} from "lucide-react"
+
+import {
+  api,
+  at,
+  date,
+  locations,
+  native,
+  shorten,
+  useRequest,
+  type Entry,
+  type List,
+  type Page,
+  type Ref,
+  type Scope,
+  type Session,
+  type Shell,
+} from "./api"
+import { CopyButton, Empty, IconButton, Modal, State, useAction } from "./ui"
+import { Timeline } from "./timeline"
+import { Tools } from "./tools"
+import logo from "../app-icon.svg"
+import "./fonts/font.css"
+import "./style.css"
+import "./workspace.css"
+
+const links: { name: Page; icon: typeof Activity }[] = [
+  { name: "Sessions", icon: Layers3 },
+  { name: "Fault ledger", icon: BookOpen },
+  { name: "Reviews", icon: BookmarkCheck },
+  { name: "Practice", icon: GraduationCap },
+  { name: "Studies", icon: FlaskConical },
+  { name: "Harness", icon: Settings2 },
+]
+const demo: Ref = { agent: "example", run_id: "example" }
+function App() {
+  const [page, setPage] = useState<Page>("Sessions")
+  const [scope, setScope] = useState<Scope>("personal")
+  const [target, setTarget] = useState<Ref | null>(null)
+  const [revision, setRevision] = useState(0)
+  const [anchor, setAnchor] = useState<{ id: string; seq: number } | null>(null)
+  const [modal, setModal] = useState<"sessions" | "import" | "profile" | "capture" | null>(null)
+  const [search, setSearch] = useState("")
+  const [expanded, setExpanded] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
+  const [notice, setNotice] = useState("")
+  const [who, setWho] = useState(() => localStorage.getItem("reviewer") || "reader")
+  const [alias, setAlias] = useState(who)
+  const list = useRequest<List>({ op: "list", scope }, revision)
+  const personalEmpty = scope === "personal" && list.data?.runs.length === 0
+  const effective = personalEmpty ? "example" : scope
+  const selected = target ?? list.data?.runs[0] ?? (personalEmpty ? demo : null)
+  const ref = selected ? { agent: selected.agent, run_id: selected.run_id } : null
+  const view = useRequest<Session>(ref ? { op: "inspect", scope: effective, ...ref } : null, revision)
+  const onSessions = page === "Sessions"
+  const { pending, perform } = useAction(setNotice)
+  const input = useRef<HTMLInputElement>(null)
+
+  function navigate(next: Page) {
+    setPage(next)
+    setExpanded(false)
+  }
+  function refresh() {
+    setRevision((r) => r + 1)
+  }
+  function open(entry: Ref, name: Scope, event?: string) {
+    setScope(name)
+    setTarget({ run_id: entry.run_id, agent: entry.agent })
+    setModal(null)
+    navigate("Sessions")
+    setAnchor(event ? { id: event, seq: Date.now() } : null)
+  }
+  function changeScope(name: Scope) {
+    setTarget(null)
+    setAnchor(null)
+    setScope(name)
+    setSearch("")
+    navigate("Sessions")
+  }
+  function showSessions() {
+    setSearch("")
+    setModal("sessions")
+  }
+  const shell: Shell = { scope, who, revision, navigate, open, refresh, notify: setNotice }
+
+  useEffect(() => {
+    if (!notice) return
+    const id = setTimeout(() => setNotice(""), 4200)
+    return () => clearTimeout(id)
+  }, [notice])
+  useEffect(() => {
+    function handle(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        showSessions()
+      }
+      if (e.key === "Escape") setExpanded(false)
+    }
+    addEventListener("keydown", handle)
+    return () => removeEventListener("keydown", handle)
+  }, [])
+
+  async function importFile(file: File) {
+    if (file.size > 8 * 1024 * 1024)
+      throw new Error("Use faultrec.py import-atif for files larger than 8 MiB.")
+    const result = await api<Ref[]>({ op: "import", text: await file.text() })
+    if (!result.length) throw new Error("No session found in this file.")
+    refresh()
+    open(result[0], "personal")
+    setNotice("Imported " + result.length + (result.length === 1 ? " session" : " sessions"))
+  }
+
+  const matches = (list.data?.runs ?? []).filter((e) =>
+    (e.agent + " " + e.run_id).toLowerCase().includes(search.trim().toLowerCase()),
+  )
+  const nav = (
+    <>
+      <div className="brand">
+        <img src={logo} alt="" width="28" height="28" />
+        Empeiria
+        <IconButton
+          title="Close menu"
+          className="phone ml-auto"
+          icon={X}
+          onClick={() => setExpanded(false)}
+        />
+      </div>
+      <nav aria-label="Workspace">
+        {links.map(({ name, icon: Icon }, i) => (
+          <React.Fragment key={name}>
+            {i === 3 && <div className="nav-break" />}
+            <button
+              aria-current={page === name ? "page" : undefined}
+              className="nav-item"
+              onClick={() => navigate(name)}
+            >
+              <Icon size={17} />
+              {name}
+            </button>
+          </React.Fragment>
+        ))}
+      </nav>
+      <div className="side-group">
+        <div className="side-head">
+          <span>Recent sessions</span>
+          <IconButton icon={Search} title="Find session (Ctrl+K)" onClick={showSessions} />
+        </div>
+        <div className="recent">
+          {(list.data?.runs ?? []).slice(0, 5).map((entry) => (
+            <button
+              key={entry.agent + entry.run_id}
+              className={
+                "recent-entry " +
+                (onSessions && ref?.run_id === entry.run_id && ref.agent === entry.agent ? "active" : "")
+              }
+              onClick={() => open(entry, scope)}
+            >
+              <Terminal size={15} />
+              <span>
+                <strong>{entry.agent}</strong>
+                <small>{shorten(entry.run_id)}</small>
+              </span>
+              <ChevronRight className="point" size={14} />
+            </button>
+          ))}
+          {personalEmpty && (
+            <button className="recent-entry active" onClick={() => navigate("Sessions")}>
+              <Terminal size={16} />
+              <span>Example session</span>
+            </button>
+          )}
+        </div>
+        <button className="side-all" onClick={showSessions}>
+          Browse sessions <span>Ctrl K</span>
+        </button>
+      </div>
+      <div className="side-end">
+        <button className="side-link" onClick={() => setModal("capture")}>
+          <Plus size={17} />
+          Record a run
+        </button>
+        <button
+          className="profile"
+          onClick={() => {
+            setAlias(who)
+            setModal("profile")
+          }}
+        >
+          <HardDrive size={17} />
+          <span>
+            <strong>{native ? "Local workspace" : "Example workspace"}</strong>
+            <small>{who}</small>
+          </span>
+          <ChevronDown size={15} />
+        </button>
+      </div>
+    </>
+  )
+  return (
+    <div className={"app " + (collapsed ? "collapsed " : "") + (expanded ? "expanded " : "")}>
+      {expanded && (
+        <button
+          className="drawer-overlay"
+          aria-label="Close navigation"
+          onClick={() => setExpanded(false)}
+        />
+      )}
+      <aside className="sidebar">{nav}</aside>
+      <main>
+        <header className="topbar">
+          <IconButton
+            icon={Menu}
+            title="Navigation"
+            className="phone"
+            onClick={() => setExpanded(true)}
+          />
+          <IconButton
+            icon={PanelLeft}
+            title={collapsed ? "Show sidebar" : "Hide sidebar"}
+            className="desk"
+            onClick={() => setCollapsed((v) => !v)}
+          />
+          <div className="crumbs">
+            <button onClick={onSessions ? showSessions : () => navigate("Sessions")}>
+              {onSessions ? "Sessions" : "Faultbook"}
+            </button>
+            <ChevronRight size={14} />
+            <span className="strong">{onSessions ? (ref?.agent ?? locations[scope]) : page}</span>
+            {onSessions && ref && (
+              <>
+                <span className="run-id">{shorten(ref.run_id)}</span>
+                <CopyButton title="Copy run ID" value={ref.run_id} onError={setNotice} />
+              </>
+            )}
+          </div>
+          <div className="top-actions">
+            <IconButton
+              icon={RefreshCw}
+              title="Refresh data"
+              className={list.busy ? "spin" : ""}
+              onClick={() => {
+                refresh()
+                setNotice("Refreshing local evidence")
+              }}
+            />
+            <button className="btn secondary import" onClick={() => setModal("import")}>
+              <Import size={15} /> Import<span> ATIF</span>
+            </button>
+          </div>
+        </header>
+        {onSessions ? (
+          <div className="work">
+            <State busy={list.busy || view.busy} error={list.error || view.error} onRetry={refresh} />
+            {view.data && (
+              <Timeline
+                key={effective + view.data.agent + view.data.run_id}
+                run={view.data}
+                scope={effective}
+                categories={list.data?.categories ?? []}
+                shell={shell}
+                anchor={anchor}
+                external={list.data?.external ?? false}
+              />
+            )}
+            {!ref && list.data && (
+              <Empty icon={FolderOpen} title={"No runs in " + locations[scope]}>
+                <button className="btn" onClick={showSessions}>
+                  Choose collection
+                </button>
+              </Empty>
+            )}
+          </div>
+        ) : (
+          <Tools key={page + ":" + who + ":" + scope} page={page} shell={shell} />
+        )}
+      </main>
+      {modal === "sessions" && (
+        <Modal title="Browse sessions" wide onClose={() => setModal(null)}>
+          <div className="selector-bar">
+            <select
+              aria-label="Session collection"
+              value={scope}
+              onChange={(e) => changeScope(e.target.value as Scope)}
+            >
+              {Object.entries(locations).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <label className="field">
+              <Search size={16} />
+              <input
+                type="search"
+                autoFocus
+                placeholder="Agent or run ID"
+                aria-label="Search sessions"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className="dialog-list">
+            <State busy={list.busy} error={list.error} />
+            {list.data && !matches.length && <p>No matching sessions in this collection.</p>}
+            {matches.slice(0, 100).map((entry: Entry) => (
+              <button
+                className="browse-row"
+                key={entry.agent + entry.run_id}
+                onClick={() => open(entry, scope)}
+              >
+                <Terminal size={16} />
+                <strong>{entry.agent}</strong>
+                <code>{shorten(entry.run_id)}</code>
+                <span>{entry.capture}</span>
+                <time>
+                  {date(entry.modified)} · {at(entry.modified).slice(0, 8)}
+                </time>
+              </button>
+            ))}
+          </div>
+          {list.data && (
+            <p className="hint">
+              {Math.min(100, matches.length)} of {matches.length} matching runs · UTC
+            </p>
+          )}
+        </Modal>
+      )}
+      {modal === "profile" && (
+        <Modal title="Local workspace" onClose={() => setModal(null)}>
+          <p className="notice-row">
+            <LockKeyhole size={17} />
+            Session files and labels stay on this device. Reviewer aliases separate work but do not
+            secure it from other users of this account.
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!/^[\w-]{1,48}$/.test(alias))
+                return setNotice("Use 1–48 letters, digits, hyphens or underscores.")
+              setWho(alias)
+              localStorage.setItem("reviewer", alias)
+              setModal(null)
+              setNotice("Reviewer updated")
+            }}
+          >
+            <label className="stack">
+              Reviewer alias
+              <input required value={alias} onChange={(e) => setAlias(e.target.value)} maxLength={48} />
+            </label>
+            <div className="modal-actions">
+              <button className="btn primary" type="submit">
+                Save reviewer
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {modal === "import" && (
+        <Modal
+          title="Import an ATIF session"
+          description="Choose an uncompressed ATIF 1.8 or 2.0 file. Empeiria reads the supplied session locally and ignores external references."
+          onClose={() => setModal(null)}
+        >
+          <input
+            ref={input}
+            hidden
+            type="file"
+            accept=".json,.jsonl,.ndjson,.atif"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) perform(() => importFile(f))
+              e.target.value = ""
+            }}
+          />
+          <button className="file-zone" disabled={pending} onClick={() => input.current?.click()}>
+            <FileJson size={29} />
+            <strong>{pending ? "Importing…" : "Select a file"}</strong>
+            <span>JSON or JSONL up to 8 MiB</span>
+          </button>
+          <p className="notice-row">
+            <ShieldCheck size={16} />
+            Only import traces you have permission to use. Automatic redaction can miss private data.
+          </p>
+        </Modal>
+      )}
+      {modal === "capture" && (
+        <Modal
+          title="Record a run"
+          description="Run this in your Empeiria checkout. Replace NAME and COMMAND with your agent label and non-interactive command."
+          onClose={() => setModal(null)}
+        >
+          <div className="copy-line">
+            <code>python3 faultrec.py run --agent NAME -- COMMAND</code>
+            <CopyButton value="python3 faultrec.py run --agent NAME -- COMMAND" onError={setNotice} />
+          </div>
+          <p className="notice-row">
+            <Database size={16} />
+            The wrapper stores redacted output and the process exit under ~/.fault-ledger. Reload the
+            session list afterward.
+          </p>
+          <div className="modal-actions">
+            <button
+              className="btn primary"
+              onClick={() => {
+                changeScope("personal")
+                setModal(null)
+                refresh()
+              }}
+            >
+              Refresh sessions
+            </button>
+          </div>
+        </Modal>
+      )}
+      {notice && (
+        <div role="status" className="toast">
+          <span>{notice}</span>
+          <IconButton title="Dismiss" icon={X} onClick={() => setNotice("")} />
+        </div>
+      )}
+    </div>
+  )
+}
+createRoot(document.getElementById("root")!).render(<App />)

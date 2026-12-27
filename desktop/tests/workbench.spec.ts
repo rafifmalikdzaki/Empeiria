@@ -1,0 +1,136 @@
+import { test, expect } from "@playwright/test"
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "Run timeline" })).toBeVisible()
+})
+
+test("navigates diagnostics and verifies a quoted event", async ({ page }) => {
+  await page.getByRole("button", { name: "Warnings", exact: false }).first().click()
+  await expect(page.getByText("2 of 8 events")).toBeVisible()
+  await page.getByRole("button", { name: /Event 2,/ }).click()
+  await expect(page.getByText("Event details")).toBeVisible()
+  await page.getByText("Raw event", { exact: true }).click()
+  await expect(page.getByText(/"schema": "fault-event\/1"/)).toBeVisible()
+  await page.getByRole("button", { name: "All events", exact: false }).first().click()
+  await expect(page.getByRole("button", { name: /Event 8,/ })).toBeAttached()
+})
+
+test("asks locally, follows a citation and clears the question", async ({ page }) => {
+  const chat = page.getByRole("textbox", { name: "Ask about this run" })
+  await chat.fill("What did the agent leave out? What warnings?")
+  await chat.press("Enter")
+  await expect(chat).toHaveValue("")
+  await expect(page.getByText(/diagnostic events in/)).toBeVisible()
+  await page.getByRole("button", { name: "Go to event 2", exact: true }).first().click()
+  await expect(page.getByText("Event details")).toBeVisible()
+  await page.getByRole("button", { name: "Conversation" }).click()
+  await expect(page.getByText(/diagnostic events in/)).toBeVisible()
+})
+
+test("no overflow on compact windows or phone", async ({ page }) => {
+  for (const width of [1180, 900, 390]) {
+    await page.setViewportSize({ width, height: 780 })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
+    await expect(page.getByRole("heading", { name: "Run timeline" })).toBeVisible()
+  }
+})
+
+test("supports search by keyboard, labels, ledger and practice", async ({ page }) => {
+  await page.keyboard.press("Control+f")
+  const field = page.getByRole("searchbox", { name: "Filter events" })
+  await expect(field).toBeFocused()
+  await field.fill("nothing matches")
+  await expect(page.getByText("No matching events")).toBeVisible()
+  await field.press("Escape")
+  await page.getByRole("button", { name: /Event 4,/ }).click()
+  await page.getByRole("button", { name: "Label event" }).click()
+  await page.getByLabel("Symptom").fill("Import missed one row")
+  await page.getByRole("button", { name: "Save label" }).click()
+  await expect(page.getByText("Label saved")).toBeVisible()
+  await page.getByRole("button", { name: "Reviews", exact: true }).click()
+  await expect(page.getByText("Import missed one row")).toBeVisible()
+  await page.getByRole("button", { name: "Add to ledger" }).first().click()
+  await page.getByRole("button", { name: "Fault ledger", exact: true }).click()
+  await expect(page.getByText("Import missed one row").first()).toBeVisible()
+  await page.getByRole("button", { name: "Practice", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Diagnosis practice" })).toBeVisible()
+})
+
+test("expands one burst, then collapses it without disturbing filters", async ({ page }) => {
+  await page.getByRole("button", { name: "Expand 2 repeated events" }).click()
+  await expect(page.getByRole("button", { name: /Event 3,/ })).toBeVisible()
+  await page.getByRole("button", { name: "Collapse 2 repeated events" }).click()
+  await expect(page.getByRole("button", { name: /Event 3,/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "Filter by stream" }).click()
+  await page.getByRole("menuitem", { name: "stderr" }).click()
+  await expect(page.getByText("2 of 8 events")).toBeVisible()
+  await page.getByRole("button", { name: "Show all occurrences" }).click()
+  await expect(page.getByRole("button", { name: /Event 3,/ })).toBeVisible()
+})
+
+test("separates label drafts when switching reviewers and clears stale comparisons", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: /Event 5,/ }).click()
+  await page.getByRole("button", { name: "Label event" }).click()
+  await page.getByLabel("Symptom").fill("First review only")
+  await page.getByRole("button", { name: "Save label" }).click()
+  await expect(page.getByText("Label saved")).toBeVisible()
+  await page.getByRole("button", { name: /Example workspace/ }).click()
+  await page.getByLabel("Reviewer alias").fill("second")
+  await page.getByRole("button", { name: "Save reviewer" }).click()
+  await page.getByRole("button", { name: "Reviews", exact: true }).click()
+  await expect(page.getByText("No labels saved")).toBeVisible()
+  await expect(page.getByText("First review only")).toHaveCount(0)
+  await page.getByLabel("Second reviewer alias").fill("reader")
+  await page.getByRole("button", { name: "Compare", exact: true }).click()
+  await expect(page.getByText(/both reviewers need/i)).toBeVisible()
+})
+
+test("works from keyboard and mobile inspector without horizontal scroll", async ({ page }) => {
+  await page.keyboard.press("Control+k")
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toBeVisible()
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("missing")
+  await expect(page.getByText(/no matching sessions/i)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.getByRole("button", { name: "Inspect", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Final answer" })).toBeVisible()
+  await page.getByRole("button", { name: "Close inspector" }).click()
+  await page.getByRole("button", { name: /Event 4,/ }).click()
+  await expect(page.getByRole("heading", { name: "Event details" })).toBeVisible()
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true)
+})
+
+test("imports a local ATIF session, preserving unknown exit and escaped message text", async ({
+  page,
+}) => {
+  const payload = {
+    schema_version: "ATIF-v1.8",
+    session_id: "safe-example",
+    agent: { name: "DemoImporter", version: "1" },
+    steps: [
+      { step_id: 1, source: "user", message: "Review a fixture" },
+      { step_id: 2, source: "agent", message: "<img onerror=alert(1)> done" },
+    ],
+  }
+  await page.getByRole("button", { name: /Import ATIF/ }).click()
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "example.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(payload)),
+    })
+  await expect(page.getByText("Imported 1 session")).toBeVisible()
+  await expect(page.getByText("Exit unknown")).toBeVisible()
+  await expect(page.getByText(/<img onerror=alert/).first()).toBeVisible()
+  await expect(page.locator("img[onerror]")).toHaveCount(0)
+})

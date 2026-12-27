@@ -9,6 +9,7 @@ __pycache__/
 *.jsonl
 trajectory.json
 *.atif.tar.zst
+.impeccable/hook.cache.json
 .taste-skill/
 desktop/node_modules/
 desktop/src-tauri/target/

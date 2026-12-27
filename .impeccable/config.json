@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "desktop/tests/workbench.spec.ts"
+        ],
+        "createdAt": "2026-12-27T18:25:46.874Z",
+        "reason": "Agent verified the literal img is untrusted ATIF fixture text in a browser test. The assertion requires that no image element is rendered."
+      }
+    ]
+  }
+}

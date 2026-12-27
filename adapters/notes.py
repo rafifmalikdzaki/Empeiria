@@ -10,14 +10,14 @@ def note(text):
     ):
         return (
             "State database fallback",
-            "The CLI found a session file by searching disk after the database did not supply a verified path. It attempts to repair the lookup. The log cannot establish corruption, lost data or the number of affected sessions.",
+            "The database gave no verified path. A disk search found the session file and the CLI tried to repair the lookup. This gives no count of affected sessions or evidence of data loss.",
         )
     if "Exceeded skills context budget" in text:
         count = re.search(r"(\d+) additional skills", text)
         if count and "All skill descriptions were removed" in text:
             return (
                 "Skills context budget exceeded",
-                f"All skill descriptions were removed. The model-visible list also omitted {count[1]} skills. This limits discovery. It does not show that the task prompt or answer was cut off.",
+                f"The list shown to the model lost all descriptions and {count[1]} skills. This limits discovery. The warning says nothing about truncating the task or answer.",
             )
         return (
             "Skills context budget exceeded",
@@ -26,6 +26,6 @@ def note(text):
     if "immediately rejects approval requests" in text:
         return (
             "Non-interactive approvals",
-            "The process warned that a request for human approval would be rejected. This line records a policy warning, not an actual denial.",
+            "Human approval requests would be rejected in this mode. This message alone does not record a denial.",
         )
     return None
