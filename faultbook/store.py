@@ -65,7 +65,7 @@ def filename(agent, run_id):
 
 
 @contextmanager
-def directory(create=False):
+def directory(create=False, *, area="events"):
     """Walk from the root using directory descriptors. Never follow a link."""
     base = os.environ.get("FAULT_LEDGER_HOME")
     if base == "":
@@ -73,7 +73,9 @@ def directory(create=False):
     home = Path(base) if base else Path.home() / ".fault-ledger"
     if ".." in home.parts:
         raise ValueError("ambiguous ledger path")
-    path = home.absolute() / "events"
+    if area not in {"events", "review", "study"}:
+        raise ValueError("invalid ledger area")
+    path = home.absolute() / area
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
     fd = os.open(path.anchor, flags)
     try:
@@ -96,6 +98,8 @@ def directory(create=False):
 
 @contextmanager
 def record_file(folder, name, *, append=False):
+    if name in {"", ".", ".."} or "/" in name or "\\" in name or "\0" in name:
+        raise ValueError("invalid ledger filename")
     flags = os.O_NONBLOCK | os.O_NOFOLLOW
     flags |= os.O_RDWR | os.O_APPEND | os.O_CREAT if append else os.O_RDONLY
     fd = os.open(name, flags, 0o600, dir_fd=folder)

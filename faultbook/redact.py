@@ -8,9 +8,9 @@ from itertools import accumulate
 LIMIT = 20_000
 MASK = "[REDACTED]"
 # Only match credential names, not counters such as prompt_tokens.
-_CREDENTIAL = r"(?:api[_-]?key|access[_-]?key|token|secret|passphrase|passw(?:or)?d|authorization|cookie|private[_-]?key)"
+_CREDENTIAL = r"(?:api[_-]?key|[_-]api|access[_-]?key|token|secret|passphrase|passw(?:or)?d|authorization|cookie|private[_-]?key)"
 _SECRET_KEY = re.compile(
-    r"(?i)(?:api[_-]?key|access[_-]?key|secret|passw|passphrase|authorization|cookie|private[_-]?key|(?:access|refresh|auth|bearer|session|id|^|[_-])[_-]?token$)"
+    r"(?i)(?:api[_-]?key|[_-]api$|access[_-]?key|secret|passw|passphrase|authorization|cookie|private[_-]?key|(?:access|refresh|auth|bearer|session|id|^|[_-])[_-]?token$)"
 )
 # Only start matching an identifier at its left edge. A retry at every
 # hyphen in a long line would take quadratic time.

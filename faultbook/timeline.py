@@ -201,6 +201,17 @@ def _show(folder, entries, args):
         print("faultrec: ambiguous run ID, use --agent NAME", file=sys.stderr)
         return 2
     target = choices[0]
+    rows, damaged = collect(folder, entries, target)
+    _render(target, rows, args.full)
+    if damaged:
+        print(
+            "faultrec: incomplete timeline, skipped malformed records", file=sys.stderr
+        )
+        return 2
+    return 0
+
+
+def collect(folder, entries, target):
     rows = []
     damaged = False
     for entry in entries:
@@ -217,13 +228,7 @@ def _show(folder, entries, args):
     if target.capture != "import":
         # Preserve ATIF wire order when source clocks are missing or out of order.
         rows.sort(key=lambda r: r["time"])
-    _render(target, rows, args.full)
-    if damaged:
-        print(
-            "faultrec: incomplete timeline, skipped malformed records", file=sys.stderr
-        )
-        return 2
-    return 0
+    return rows, damaged
 
 
 def timeline(args):
