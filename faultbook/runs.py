@@ -38,21 +38,38 @@ def read_many(requests):
     """Join each selected session in input order with one catalog scan."""
     with store.directory() as folder:
         entries = list(timeline._entries(folder))
+        by_id = {}
+        for entry in entries:
+            by_id.setdefault(entry.run_id, []).append(entry)
+        targets = []
         for run_id, agent in requests:
             found = [
-                e
-                for e in entries
-                if e.run_id == run_id and (agent is None or e.agent == agent)
+                e for e in by_id.get(run_id, ()) if agent is None or e.agent == agent
             ]
             if len(found) != 1:
                 raise ValueError("missing or ambiguous run")
-            rows, damaged = timeline.collect(folder, entries, found[0])
+            targets.append(found[0])
+        wrappers = {e.run_id for e in targets if e.capture == "wrapper"}
+        index = {}
+        if len(wrappers) > 1:
+            index = timeline.index_links(folder, entries, wrappers)
+            position = {entry: i for i, entry in enumerate(entries)}
+        for target in targets:
+            if target.capture != "wrapper":
+                rows, damaged = timeline.collect(folder, [target], target)
+            elif index:
+                linked = index[target.run_id]
+                # Keep file enumeration order for equal timestamps.
+                sources = sorted([target, *linked], key=position.__getitem__)
+                rows, damaged = timeline.collect(folder, sources, target, linked)
+            else:
+                rows, damaged = timeline.collect(folder, entries, target)
             if len({r["event_id"] for r in rows}) != len(rows):
                 raise ValueError("duplicate event identifier")
             yield Run(
-                found[0].run_id,
-                found[0].agent,
-                found[0].capture,
+                target.run_id,
+                target.agent,
+                target.capture,
                 clean(rows, truncate=False),
                 damaged,
             )

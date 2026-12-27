@@ -211,7 +211,20 @@ def _show(folder, entries, args):
     return 0
 
 
-def collect(folder, entries, target):
+def index_links(folder, entries, wrappers):
+    """Group only rows linked to requested wrappers. Never cache between reads."""
+    linked = {key: {} for key in wrappers}
+    for entry in entries:
+        if entry.capture not in {"hook", "event"}:
+            continue
+        for row in _read(folder, entry.name):
+            parent = row.get("wrapper_run_id") if row else None
+            if isinstance(parent, str) and parent in linked:
+                linked[parent].setdefault(entry, []).append(row)
+    return linked
+
+
+def collect(folder, entries, target, linked=None):
     rows = []
     damaged = False
     for entry in entries:
@@ -220,7 +233,10 @@ def collect(folder, entries, target):
             target.capture == "wrapper" and entry.capture in {"hook", "event"}
         ):
             continue
-        for row in _read(folder, entry.name):
+        stream = (
+            _read(folder, entry.name) if direct or linked is None else linked[entry]
+        )
+        for row in stream:
             if row is None:
                 damaged |= direct
             elif direct or row.get("wrapper_run_id") == target.run_id:
