@@ -46,6 +46,32 @@ function same(a: Draft, b: Draft) {
     a.source === b.source && a.exit === b.exit && JSON.stringify(a.tests) === JSON.stringify(b.tests)
   )
 }
+// Run after JSON.parse accepts the grammar. Read the original tokens because
+// parsing merges duplicate keys and can round integers before we check them.
+function fieldIssue(text: string) {
+  const levels: Set<string>[] = []
+  const tokens = /"(?:\\.|[^"\\])*"(?:\s*:)?|[{}\[\]]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/gu
+  for (const [token] of text.matchAll(tokens)) {
+    if (token === "{" || token === "[") {
+      if (levels.length === 8) return "Use at most eight nested containers"
+      levels.push(new Set())
+    } else if (token === "}" || token === "]") {
+      levels.pop()
+    } else if (token.startsWith('"')) {
+      const key = token.endsWith(":")
+      const value = JSON.parse(key ? token.slice(0, -1) : token)
+      if (/[\uD800-\uDFFF]/u.test(value)) return "Use valid Unicode"
+      if (key) {
+        const keys = levels.at(-1)!
+        if (keys.has(value)) return "Use unique object keys"
+        keys.add(value)
+      }
+    } else if (/[.eE]/.test(token) && !Number.isFinite(Number(token))) {
+      return "Use finite numbers"
+    }
+  }
+}
+
 function checkFields(tests: Example[]) {
   for (const [index, row] of tests.entries()) {
     for (const key of ["input", "expected"] as const) {
@@ -55,6 +81,8 @@ function checkFields(tests: Example[]) {
         return { index, key, message: "Use at most 1,024 bytes for " + name + "." }
       try {
         JSON.parse(text)
+        const issue = fieldIssue(text)
+        if (issue) return { index, key, message: issue + " for " + name + "." }
       } catch {
         return { index, key, message: "Enter a JSON value for " + name + "." }
       }

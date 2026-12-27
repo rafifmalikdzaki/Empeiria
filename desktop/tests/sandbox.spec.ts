@@ -259,6 +259,40 @@ test("edits private scratchpad inputs, validates JSON, restores defaults and bou
   )
 })
 
+test("flags ambiguous or non-finite tests at the field without rounding valid integers", async ({
+  page,
+}) => {
+  await openSandbox(page)
+  await button(page, "Scratchpad").click()
+  const input = page.getByRole("textbox", { name: "Input 1", exact: true })
+  const expected = page.getByRole("textbox", {
+    name: "Expected return 2",
+    exact: true,
+  })
+  const problem = page.getByRole("alert")
+  for (const [value, hint] of [
+    ['{"a":[{"k":1,"\\u006b":2}]}', "Use unique object keys"],
+    ["[[[[[[[[[0]]]]]]]]]", "Use at most eight nested"],
+    ['{"n":-1.23e500}', "Use finite numbers"],
+    ['"\\ud800"', "Use valid Unicode"],
+  ]) {
+    await input.fill(value)
+    await expect(input).toHaveAttribute("aria-invalid", "true")
+    await expect(problem).toContainText(hint)
+    await expect(problem).toContainText("input 1")
+  }
+  const valid = '[{"x":{"x":"} [ {} \\"x\\": 1e500"}},{"x":"🌱"},' + "9".repeat(400) + "]"
+  await input.fill(valid)
+  await expect(input).toHaveAttribute("aria-invalid", "false")
+  await expected.fill("1e500")
+  await expect(expected).toHaveAttribute("aria-invalid", "true")
+  await expect(problem).toContainText("expected return 2")
+  await expected.fill("[[[[[[[[1.0]]]]]]]]")
+  await expect(problem).toHaveCount(0)
+  await button(page, "Setup JSON").click()
+  expect(await page.getByRole("textbox", { name: "Scratchpad setup" }).inputValue()).toContain(valid)
+})
+
 test("the editor status line fits Python and the changes view in small desktop windows", async ({
   page,
 }) => {
