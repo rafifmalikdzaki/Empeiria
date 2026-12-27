@@ -24,6 +24,6 @@ def main():
         checks = reports.evaluate(case, draft, req["exit_code"])
         result = isolation.Result(checks, None)
     else:
-        result = isolation.evaluate(case, draft)
+        result = isolation.evaluate(case, draft, req.get("tests"))
     print(json.dumps(asdict(result), allow_nan=False))
     return outcome([item.passed for item in result.checks])

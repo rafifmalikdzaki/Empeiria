@@ -23,7 +23,7 @@ def containers():
 def main():
     existing = containers()
     for case in catalog.CASES.values():
-        if case.language != "python":
+        if case.language != "python" or case.id == "scratch":
             continue
         first = isolation.evaluate(case, case.starter)
         last = isolation.evaluate(case, case.solution)
@@ -42,6 +42,20 @@ def main():
             flush=True,
         )
 
+    custom = catalog.CASES["scratch"]
+    values = [
+        {"input": "[1,2]", "expected": "[1,2]"},
+        {"input": "true", "expected": "1"},
+        {"input": '{"n":1,"v":null}', "expected": '{"v":null,"n":1}'},
+    ]
+    attempt = isolation.evaluate(custom, custom.starter, values)
+    assert attempt.process_exit == 0 and [c.passed for c in attempt.checks] == [
+        True,
+        False,
+        True,
+    ]
+    assert attempt.returns == ["[1,2]", "true", '{"n":1,"v":null}']
+    print("Private inputs and typed returns verified.", flush=True)
     case = catalog.CASES["exits"]
     sample = """
 import os, socket

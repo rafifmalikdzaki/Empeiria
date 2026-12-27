@@ -27,6 +27,11 @@ def main():
     drafts.add_argument(
         "--solution", action="store_true", help="check the bundled repair"
     )
+    drafts.add_argument(
+        "--spec",
+        action="store_true",
+        help="read scratchpad source and JSON test pairs from stdin",
+    )
     sandbox.add_argument(
         "--worker-exit",
         choices=("0", "1", "unknown"),
@@ -107,7 +112,7 @@ def main():
             from sandbox.catalog import CASES
 
             if not args.case:
-                if args.solution or args.stdin or args.worker_exit:
+                if args.solution or args.stdin or args.worker_exit or args.spec:
                     parser.error("choose an exercise")
                 result = dispatch({"op": "sandbox_cases", "scope": "sandbox"})
             else:
@@ -116,6 +121,27 @@ def main():
                 if args.stdin:
                     draft = sys.stdin.buffer.read(8193).decode("utf-8")
                 req = {"scope": "sandbox", "case": case.id, "source": draft}
+                if args.spec and case.id != "scratch":
+                    raise ValueError("custom tests require the scratchpad")
+                if case.id == "scratch":
+                    from sandbox import scratch
+
+                    if args.solution:
+                        parser.error("the scratchpad has no bundled repair")
+                    if args.spec:
+                        raw = sys.stdin.buffer.read(65537)
+                        if len(raw) > 65536:
+                            raise ValueError("scratchpad specification too large")
+                        doc = parse(raw)
+                        if not isinstance(doc, dict) or set(doc) != {"source", "tests"}:
+                            raise ValueError("expected source and tests")
+                        req.update(
+                            source=doc["source"], tests=scratch.from_pairs(doc["tests"])
+                        )
+                    else:
+                        req["tests"] = scratch.from_pairs(
+                            [list(p[1:]) for p in case.probes]
+                        )
                 if case.language == "json":
                     code = args.worker_exit or "0"
                     req.update(

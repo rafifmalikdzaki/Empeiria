@@ -24,7 +24,7 @@ class SandboxSessions(PrivateHome):
 
     def test_catalog_is_public_while_histories_are_private_and_independent(self):
         cases = request("cases")["cases"]
-        self.assertEqual(len(cases), 6)
+        self.assertEqual(len(cases), 7)
         self.assertEqual(len({i["id"] for i in cases}), len(cases))
         self.assertFalse(self.home.exists())
         self.assertEqual(request("history", case="misquote"), [])

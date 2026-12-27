@@ -14,7 +14,7 @@ from pathlib import Path
 from faultbook import runs, store
 from faultbook.inputs import parse
 
-from . import catalog, isolation, reports, verifier
+from . import catalog, isolation, reports, scratch, verifier
 
 _RUNNER = """import sys
 sys.path.insert(0,sys.argv[1])
@@ -64,6 +64,16 @@ def _record(case, payload):
         store.append(row)
         return row["event_id"]
 
+    extra = {}
+    if case.id == "scratch":
+        tests = scratch.probes(payload["tests"])
+        encoded = json.dumps(
+            tests, ensure_ascii=False, sort_keys=True, allow_nan=False
+        ).encode()
+        extra = {
+            "test_count": len(tests),
+            "tests_sha256": hashlib.sha256(encoded).hexdigest(),
+        }
     append(
         "run_start",
         command=["sandbox", case.id],
@@ -72,7 +82,8 @@ def _record(case, payload):
         worker_exit=payload.get("exit_code"),
         image=isolation.IMAGE if case.language == "python" else None,
         case=case.id,
-        synthetic=True,
+        synthetic=case.id != "scratch",
+        **extra,
     )
     evidence = [
         append("output", text=event, stream="fixture", fixture_event=i)
@@ -97,7 +108,11 @@ def _record(case, payload):
             status,
             name=check["name"],
             text=f"{check['name']} · {check['detail']}",
-            **({"input": case.probes[position][1]} if case.probes else {}),
+            **(
+                {"input": case.probes[position][1]}
+                if case.probes and case.id != "scratch"
+                else {}
+            ),
             evidence=evidence[index - 1] if index else None,
             fixture_event=index,
         )
@@ -115,7 +130,15 @@ def _record(case, payload):
             else {"boundary": "No verified outcome"}
         ),
     )
-    return summary(case, runs.read(rid, agent))
+    recorded = summary(case, runs.read(rid, agent))
+    # Private return values are visible only in the immediate response to this window.
+    if (
+        case.id == "scratch"
+        and result.get("returns")
+        and recorded["outcome"] != "unknown"
+    ):
+        recorded["returns"] = result["returns"]
+    return recorded
 
 
 def summary(case, run):
@@ -139,9 +162,13 @@ def summary(case, run):
             }
         )
     total = len(case.probes) or 4
+    if case.id == "scratch":
+        value = start.get("test_count")
+        total = value if type(value) is int and 1 <= value <= scratch.LIMIT else 0
     expected = verifier.outcome([item["passed"] for item in items])
     consistent = (
-        not run.incomplete
+        total > 0
+        and not run.incomplete
         and [row["kind"] for row in run.rows]
         == [
             "run_start",
@@ -162,6 +189,7 @@ def summary(case, run):
         "agent": run.agent,
         "case": case.id,
         "source_sha256": start.get("source_sha256"),
+        "tests_sha256": start.get("tests_sha256"),
         "time": run.rows[0]["time"],
         "worker_exit": start.get("worker_exit"),
         "process_exit": end.get("process_exit"),
@@ -211,11 +239,14 @@ def dispatch(req):
     elif (
         action != "sandbox_python"
         or case.language != "python"
-        or given != {"case", "source"}
+        or given
+        != ({"case", "source", "tests"} if case.id == "scratch" else {"case", "source"})
         or "EMPEIRIA_PREVIEW" in os.environ
     ):
         raise ValueError("unavailable sandbox operation")
     catalog.validate(req["source"])
+    if case.id == "scratch":
+        scratch.probes(req["tests"])
     with (
         store.directory(area="review", create=True) as directory,
         store.record_file(directory, "sandbox.lock", append=True) as lock,

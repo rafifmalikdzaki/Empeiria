@@ -30,6 +30,7 @@ FILES = {
         "guest",
         "isolation",
         "reports",
+        "scratch",
         "sessions",
         "verifier",
     ],

@@ -54,14 +54,40 @@ except Exception as exc:
     print(json.dumps(failure(exc)), file=output)
     sys.exit(1)
 
+def serialize(value, depth=0):
+    if type(value) in (list,dict):
+        if depth >= 8:
+            return False
+        if type(value) is dict:
+            if any(type(k) is not str for k in value):
+                return False
+            value = value.values()
+        return all(serialize(x, depth+1) for x in value)
+    return type(value) in (str, int, bool, float, type(None))
+
+
+def returned(value):
+    if not serialize(value):
+        return {"error":"InvalidJSON", "line":None}
+    try:
+        text = json.dumps(value, allow_nan=False, ensure_ascii=False, separators=(",",":"))
+        if len(text.encode()) <= 1024:
+            return {"value":value}
+    except (TypeError,ValueError,OverflowError):
+        pass
+    return {"error":"InvalidJSON", "line":None}
+
+
 results = []
 for item in payload["inputs"]:
     try:
         value = scope["solve"](item)
-        if type(value) not in (bool, int) or abs(value) > 9999:
+        if payload.get("scratch"):
+            value = returned(value)
+        elif type(value) not in (bool, int) or abs(value) > 9999:
             value = {"error": "InvalidReturn", "line": None}
         results.append(value)
     except Exception as exc:
         results.append(failure(exc))
-print(json.dumps(results), file=output)
+print(json.dumps(results, ensure_ascii=False), file=output)
 """

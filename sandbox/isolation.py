@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from faultbook.inputs import parse
 
-from . import catalog, guest
+from . import catalog, guest, scratch
 from .catalog import Check
 
 IMAGE = "python@sha256:57cd7c3a7a273101a6485ba99423ee568157882804b1124b4dd04266317710de"
@@ -27,6 +27,7 @@ class Result:
     checks: list[Check]
     process_exit: int | None
     note: str = ""
+    returns: list[str | None] | None = None
 
 
 class OutputLimit(Exception):
@@ -191,9 +192,12 @@ def _error(data):
         "MemoryError",
         "PermissionError",
         "InvalidReturn",
+        "InvalidJSON",
         "RuntimeError",
     ):
         return None
+    if kind == "InvalidJSON":
+        return "Return a JSON value of at most 1,024 bytes."
     if kind == "InvalidReturn":
         return "Return a boolean or an integer between −9999 and 9999."
     line = data["line"]
@@ -221,21 +225,53 @@ def _verify(probes, values):
     return checks
 
 
-def evaluate(case, source):
+def _scratch_result(probes, values):
+    if not isinstance(values, list) or len(values) != len(probes):
+        raise ValueError("wrong number of answers")
+    checks = []
+    returns = []
+    for (name, _, expected), response in zip(probes, values):
+        if isinstance(response, dict) and set(response) == {"value"}:
+            actual = scratch.encode(response["value"])
+            passed = actual == scratch.encode(expected)
+            returns.append(actual)
+            detail = (
+                "The return matched."
+                if passed
+                else "The return differed in type or value."
+            )
+        elif detail := _error(response):
+            passed = False
+            returns.append(None)
+        else:
+            raise ValueError("invalid return")
+        checks.append(Check(name, passed, detail))
+    return Result(checks, 0, returns=returns)
+
+
+def evaluate(case, source, tests=None):
     if case.language != "python" or catalog.CASES.get(case.id) is not case:
         raise ValueError("unknown exercise")
     catalog.validate(source)
+    if tests is not None and case.id != "scratch":
+        raise ValueError("fixed exercise")
+    custom = case.id == "scratch"
+    probes = scratch.probes(tests) if custom else case.probes
     status = None
 
     def incomplete(note):
         return Result(
-            [Check(name, None, "No verified result.") for name, _, _ in case.probes],
+            [Check(name, None, "No verified result.") for name, _, _ in probes],
             status,
             note,
         )
 
     payload = json.dumps(
-        {"source": source, "inputs": [p[1] for p in case.probes]}
+        {
+            "source": source,
+            "inputs": [p[1] for p in probes],
+            **({"scratch": True} if custom else {}),
+        }
     ).encode()
     try:
         status, response = _run(payload)
@@ -264,10 +300,12 @@ def evaluate(case, source):
     try:
         data = parse(response)
         if status == 0:
-            return Result(_verify(case.probes, data), status)
+            if custom:
+                return _scratch_result(probes, data)
+            return Result(_verify(probes, data), status)
         if status == 1 and (message := _error(data)):
             return Result(
-                [Check(name, False, message) for name, _, _ in case.probes],
+                [Check(name, False, message) for name, _, _ in probes],
                 status,
                 message,
             )

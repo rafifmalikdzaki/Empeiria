@@ -132,7 +132,17 @@ _PYTHON = (
         ),
     ),
 )
-CASES = {case.id: case for case in (*_REPORTS, *_PYTHON)}
+_SCRATCH = Case(
+    "scratch",
+    "Scratchpad",
+    "Write solve(value) and add your own JSON tests. Inputs and return values stay in this window.",
+    "python",
+    "scratch.py",
+    "def solve(value):\n    return value\n",
+    "",
+    probes=(("Test 1", [1, 2, 3], [1, 2, 3]), ("Test 2", 5, 5)),
+)
+CASES = {case.id: case for case in (*_REPORTS, *_PYTHON, _SCRATCH)}
 
 
 def validate(source):
