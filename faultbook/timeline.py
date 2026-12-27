@@ -154,6 +154,10 @@ def _render(target, rows, full):
         f"{len(rows)} events    UTC"
         + ("" if full else "    --full shows complete records")
     )
+    if target.capture == "wrapper" and not any(
+        row["kind"] == "run_end" and row["capture"] == "wrapper" for row in rows
+    ):
+        print("Incomplete recording. No wrapper exit was observed. Outcome unknown.")
     print()
     print(f"{'Time':23}  {'Event':8}  {'Via':7}  {'Kind':14}  {'Status':7}  Evidence")
     for row in rows:

@@ -137,6 +137,25 @@ class Timeline(unittest.TestCase):
         self.assertIn("compile", current)
         self.assertIn("broken header", current)
 
+    def test_source_time_without_an_offset_is_not_shown_as_utc(self):
+        doc = legacy()
+        doc["steps"][0]["timestamp"] = "2026-02-01T10:00:00"
+        rid = self.cli("import-atif", "-", payload=json.dumps(doc)).stdout.split()[0]
+        output = self.cli("timeline", rid).stdout
+        (line,) = [line for line in output.splitlines() if "Check the example." in line]
+        self.assertTrue(line.startswith("unknown"), line)
+
+    def test_missing_wrapper_end_is_visible_without_guessing_an_outcome(self):
+        self.cli("run", "--agent", "demo", "--", sys.executable, "-c", "print('done')")
+        (path,) = self.files()
+        lines = path.read_bytes().splitlines(keepends=True)
+        self.assertEqual(json.loads(lines[-1])["kind"], "run_end")
+        path.write_bytes(b"".join(lines[:-1]))
+        preview = self.cli("timeline", "--latest").stdout
+        self.assertIn("incomplete", preview.lower())
+        self.assertIn("unknown", preview)
+        self.assertNotIn("exit 0", preview)
+
     def test_linked_hook_preserves_its_own_capture_and_event_id(self):
         code = (
             "import subprocess,sys,json;"
