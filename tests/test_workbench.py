@@ -1,0 +1,137 @@
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+from faultbook.workbench import dispatch
+from test_atif import legacy
+from tests.support import PrivateHome
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Workbench(PrivateHome):
+    def send_run(self):
+        self.send(
+            "run_start", capture="wrapper", command=["worker", "inspect a small file"]
+        )
+        self.send(
+            "output", capture="wrapper", stream="stderr", text="WARN missing index"
+        )
+        self.send(
+            "output", capture="wrapper", stream="stderr", text="WARN missing index"
+        )
+        self.send("message", role="final", text="15")
+        self.send("run_end", "ok", capture="wrapper", exit_code=0)
+
+    def test_no_record_real_or_demo(self):
+        self.assertEqual(dispatch({"op": "list"})["runs"], [])
+        example = dispatch({"op": "inspect", "scope": "example", "run_id": "example"})
+        self.assertTrue(example["example"])
+        self.assertTrue(example["groups"])
+        self.assertFalse(self.home.exists())
+        with self.assertRaises(ValueError):
+            dispatch({"op": "save_label", "scope": "example", "run_id": "example"})
+
+    def test_answer_has_clickable_sources_and_no_network(self):
+        self.send_run()
+        with patch("adapters.provider.ask") as provider:
+            view = dispatch({"op": "inspect", "run_id": "sample"})
+            self.assertEqual(view["answer"], "15")
+            self.assertEqual(view["groups"][0]["numbers"], [2, 3])
+            answer = dispatch(
+                {
+                    "op": "ask",
+                    "run_id": "sample",
+                    "question": "What did the report omit?",
+                }
+            )
+            self.assertEqual(answer["numbers"], [2, 3])
+            self.assertIn("missing index", answer["text"])
+            self.assertIn(
+                "0",
+                dispatch({"op": "ask", "question": "exit code", "run_id": "sample"})[
+                    "text"
+                ],
+            )
+            with self.assertRaises(ValueError):
+                dispatch(
+                    {
+                        "op": "ask",
+                        "run_id": "sample",
+                        "question": "send",
+                        "external": True,
+                    }
+                )
+            provider.assert_not_called()
+
+    def test_action_boundaries_and_blindness(self):
+        self.send_run()
+        data = {
+            "op": "save_label",
+            "run_id": "sample",
+            "who": "alex",
+            "event_ids": [self.rows[1]["event_id"]],
+            "symptom": "a symptom",
+            "category": "unknown",
+            "reported": None,
+        }
+        saved = dispatch(data)
+        self.assertEqual(saved["human_label"], "alex")
+        self.assertEqual(dispatch({"op": "labels", "who": "max"}), [])
+        self.assertNotIn(
+            "a symptom", json.dumps(dispatch({"op": "inspect", "run_id": "sample"}))
+        )
+        self.assertEqual(
+            dispatch({"op": "compare", "who": "alex", "other": "max"})["compared"], 0
+        )
+        for bad in (
+            {"op": "run", "command": "whoami"},
+            {"op": "import", "path": "/etc/passwd"},
+            {"op": "list", "scope": "../../"},
+            {"op": "unknown"},
+        ):
+            with self.assertRaises((KeyError, ValueError)):
+                dispatch(bad)
+        self.assertEqual(os.environ["FAULT_LEDGER_HOME"], str(self.home))
+
+    def test_atif_bytes_and_temporary_scope(self):
+        result = dispatch({"op": "import", "text": json.dumps(legacy())})
+        self.assertEqual(len(result), 1)
+        self.assertEqual(dispatch({"op": "list", "scope": "pilot"})["runs"], [])
+        self.assertEqual(len(dispatch({"op": "list"})["runs"]), 1)
+        self.assertFalse((self.home / "study" / "pilot").exists())
+        self.assertNotIn(
+            "FAKE_PASS", json.dumps(dispatch({"op": "inspect", **result[0]}))
+        )
+
+    def test_cli_stream_never_echoes_rejected_data(self):
+        for payload in (
+            '{"op":"bad","password":"fake-private"}',
+            '{"op":"list","op":"bad"}',
+            "{}",
+        ):
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "empeiria.py"), "request"],
+                input=payload,
+                text=True,
+                timeout=6,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertNotIn("fake-private", proc.stdout + proc.stderr)
+            self.assertNotIn("Traceback", proc.stderr)
+
+    def test_weekly_detection_and_references(self):
+        self.send("tool_result", "error", output="check exit 2", name="test")
+        result = dispatch({"op": "record", "run_id": "sample"})
+        self.assertEqual(len(result), 1)
+        self.assertEqual(len(dispatch({"op": "weekly"})), 1)
+        self.assertEqual(len(dispatch({"op": "search", "query": "test"})), 1)
+        self.assertEqual(
+            dispatch({"op": "replay", "key": result[0]["fault_id"]})["status"],
+            "not replayable",
+        )

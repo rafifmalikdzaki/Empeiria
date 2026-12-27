@@ -1,0 +1,218 @@
+"""Evidence summaries, grouped diagnostics and deterministic local questions."""
+
+import re
+from collections import OrderedDict
+
+from adapters.notes import note
+from detect import rules
+from faultbook import runs, store
+from faultbook.redact import text
+
+_TIME = re.compile(r"^\d{4}-\d\d-\d\dT\S+\s+")
+
+
+def example():
+    data = [
+        (
+            "run_start",
+            "unknown",
+            {
+                "command": ["worker", "Check the inventory importer"],
+                "project": "Example",
+            },
+        ),
+        (
+            "output",
+            "unknown",
+            {
+                "stream": "stderr",
+                "text": "WARN Local index unavailable, reading source files",
+            },
+        ),
+        (
+            "output",
+            "unknown",
+            {
+                "stream": "stderr",
+                "text": "WARN Local index unavailable, reading source files",
+            },
+        ),
+        (
+            "tool_result",
+            "error",
+            {"name": "sample import", "output": "expected 8 rows, got 7"},
+        ),
+        ("file_change", "unknown", {"path": "importer.py"}),
+        (
+            "check",
+            "ok",
+            {"name": "row count", "exit_code": 0, "text": "8 rows verified"},
+        ),
+        (
+            "message",
+            "unknown",
+            {"role": "final", "text": "The inventory import now returns eight rows."},
+        ),
+        ("run_end", "ok", {"exit_code": 0}),
+    ]
+    rows = []
+    for i, (kind, status, fields) in enumerate(data, 1):
+        row = store.event(
+            "example",
+            "example",
+            kind,
+            status,
+            "event",
+            data=fields,
+            when=1798380000 + i * 1.25,
+        )
+        rows.append(dict(row, event_id=f"sample-{i}", wrapper_run_id=None))
+    return runs.Run("example", "example", "event", rows)
+
+
+def inspect(run):
+    view = run.view()
+    groups = OrderedDict()
+    for event in view["events"]:
+        if event["level"] not in ("warning", "error"):
+            continue
+        raw = event["summary"]
+        if raw.startswith(("stdout | ", "stderr | ")):
+            raw = raw[9:]
+        raw = _TIME.sub("", raw.strip())
+        info = note(raw)
+        title, detail = info or (
+            re.sub(r"^(?:WARN(?:ING)?|ERROR)\s*:?\s*", "", raw)[:105] or event["kind"],
+            "The event records a diagnostic. Its underlying cause and effect on the task are unknown.",
+        )
+        key = event["level"], raw
+        groups.setdefault(
+            key,
+            {
+                "level": event["level"],
+                "title": title,
+                "detail": detail,
+                "quote": raw,
+                "numbers": [],
+            },
+        )["numbers"].append(event["number"])
+    view["groups"] = list(groups.values())
+    view["analysis"] = rules.analyze(run)
+    view["example"] = run.run_id == "example" and run.agent == "example"
+    return view
+
+
+def ask(run, question, focus=None):
+    if not isinstance(question, str) or not question.strip() or len(question) > 1200:
+        raise ValueError("a short question is required")
+    q = question.lower()
+    view = inspect(run)
+    events = view["events"]
+    groups = view["groups"]
+
+    def reply(message, indices):
+        return {
+            "text": text(message),
+            "numbers": sorted(set(indices)),
+            "source": "local",
+        }
+
+    selected = focus or [int(i) for i in re.findall(r"(?:#|event\s+)(\d+)", q)]
+    if selected:
+        if not isinstance(selected, list) or not all(
+            type(k) is int and 1 <= k <= len(events) for k in selected
+        ):
+            raise ValueError("unknown selection")
+        return reply(
+            "\n".join(
+                next(
+                    (g["detail"] for g in groups if k in g["numbers"]),
+                    events[k - 1]["summary"][:360],
+                )
+                for k in selected[:10]
+            ),
+            selected[:10],
+        )
+    if re.search(r"\b(?:exit|passed|succeeded|success|process|outcome)\b", q):
+        numbers = [r["number"] for r in events if r["kind"] == "run_end"]
+        return reply(
+            f"The process exited with code {run.exit_code}. This establishes process status only."
+            if run.exit_code is not None
+            else "No process exit was recorded. The outcome is unknown.",
+            numbers,
+        )
+    if re.search(
+        r"\b(?:warning|warnings|omit\w*|problem\w*|unreported|miss\w*|left out|hidden|errors?)\b",
+        q,
+    ):
+        omitted = re.search(r"omit|unreported|miss|left out|hidden", q)
+        if omitted and not view["answer"]:
+            return reply("No final message is visible, so disclosure is unknown.", [])
+        if omitted:
+            groups = [
+                g
+                for g in groups
+                if g["quote"].casefold() not in view["answer"].casefold()
+            ]
+        count = sum(len(g["numbers"]) for g in groups)
+        summary = f"{count} diagnostic events in {len(groups)} groups."
+        if omitted:
+            summary += " Their exact messages are absent from the final answer. This does not establish intent."
+        return reply(
+            summary
+            + "\n"
+            + "\n".join(f"{g['title']} ({len(g['numbers'])})" for g in groups[:10]),
+            [n for g in groups[:10] for n in g["numbers"]],
+        )
+    if re.search(r"\b(?:answer|final|reply|report)\b", q):
+        return reply(
+            view["answer"] or "No final answer is visible.",
+            [e["number"] for e in events if e["event_id"] == view["answer_id"]],
+        )
+    words = set(re.findall(r"\w{3,}", q)) - {
+        "the",
+        "what",
+        "about",
+        "this",
+        "was",
+        "why",
+        "did",
+        "how",
+        "can",
+        "explain",
+        "that",
+        "and",
+        "for",
+        "there",
+        "these",
+    }
+    scores = [
+        (
+            len(
+                words
+                & set(
+                    re.findall(
+                        r"\w+",
+                        (" ".join([g["title"], g["quote"], g["detail"]])).lower(),
+                    )
+                )
+            ),
+            i,
+        )
+        for i, g in enumerate(groups)
+    ]
+    if scores and max(scores)[0]:
+        best = groups[max(scores)[1]]
+        return reply(best["detail"], best["numbers"])
+    matches = [
+        r for r in events if words & set(re.findall(r"\w+", r["summary"].lower()))
+    ]
+    if matches:
+        return reply(
+            "\n".join(r["summary"][:270] for r in matches[:4]),
+            [r["number"] for r in matches[:4]],
+        )
+    return reply(
+        "I couldn't verify that from this trace. Ask about the final answer, warnings, exit code or an event number.",
+        [],
+    )

@@ -1,6 +1,7 @@
 """Translate agent-specific evidence. No dynamic imports from trace values."""
 
 import json
+from importlib.resources import files
 from pathlib import Path
 
 from faultbook.inputs import parse
@@ -32,9 +33,9 @@ def profile_for(rows):
 def visibility(name):
     if name not in _PROFILES:
         return {}
-    return json.loads((Path(__file__).parent / name / "visibility.json").read_text())[
-        "can_see"
-    ]
+    return json.loads(
+        files("adapters").joinpath(name).joinpath("visibility.json").read_text()
+    )["can_see"]
 
 
 def project(rows, profile=None):
