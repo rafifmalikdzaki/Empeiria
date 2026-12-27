@@ -55,7 +55,7 @@ export type TransferSummary =
 const titles = {
   planned: "Not run · No final results",
   frozen: "Frozen · Awaiting approval",
-  running: "In progress",
+  running: "Opened · Awaiting results",
   aborted: "Stopped · Incomplete",
   inconsistent: "Result unavailable",
   complete: "Complete",
@@ -310,7 +310,11 @@ export function TransferPanel({ summary }: { summary: TransferSummary }) {
             </>
           )}
           <p className="hint">
-            Only a completed evaluation can show whether the full ledger improved patch selection.
+            {summary.status === "aborted"
+              ? "Keep the opening record and all partial data. Do not resume or score this set. A new comparison requires a fresh seed and separate approval."
+              : summary.status === "running"
+                ? "The count comes from saved attempts. Empeiria cannot confirm that the controller is still running. Update to check for a completed evaluation."
+                : "Only a completed evaluation can show whether the full ledger improved patch selection."}
           </p>
         </>
       )}

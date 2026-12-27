@@ -16,6 +16,8 @@ python3 -B -m tests.smoke_transfer
 
 Use a Linux host with unprivileged user and network namespaces, Bubblewrap, GNU timeout, Git, iproute2, the three standalone worker CLIs and a local inference server supporting all three wire protocols. Use a trusted, already cached model that fits the budget. The source distribution contains no weights or API keys. A replication using different weights is a separate experiment.
 
+Use a terminal session that will survive a client disconnect for the duration of collection. For example, open a local tmux session before starting the controller. Keep a private record of the controller exit and monitor the attempt count only. Never choose policies or decide when to stop by inspecting partial outcomes.
+
 Start in the repository root. Substitute an existing absolute path for the weights. Use a new private data directory for each independent study and record its name. The commands below drop inherited credentials before creating a fresh, loopback-only network namespace.
 
 ```sh
@@ -84,6 +86,12 @@ python3 -B -m studies.transfer_run freeze --review-minutes MINUTES
 Keep the development evidence, seed and receipt private. Submit the combined SHA-256, arm hashes, accepted and rejected checks, budgets and held-out worker for a **separate approval**. Changing a frozen source file, executable or the weights invalidates the run. The installed app can display progress but has no control to unlock an evaluation.
 
 Only the approved one-time evaluator may generate its private projects. With the exact authorized combined digest, run `python3 -B -m studies.transfer_run run --approved-sha256 APPROVED_DIGEST` once. A failed or interrupted opening consumes this set. Keep the failure record. Never remove the marker, select a different seed after looking at outcomes or reopen the projects. The repository’s locked evaluation directories are outside this experiment.
+
+### Interrupted evaluation
+
+If the terminal stops reporting progress, check the original controller and its server before taking action. An opening marker proves that the evaluation was opened. It cannot tell you whether the process is still running. The app reads the saved attempt count and terminal markers. A controller that catches an exception writes `aborted.json`. A process killed from outside may leave only the opening marker.
+
+When an interruption is confirmed, preserve the controller exit, timestamp, last count and original directory. Identify any external supervisor record as such. Never fill in missing attempts or treat a partial set as a completed study. A separate comparison requires an independent seed commitment, private root and approval. Do not reuse evidence from the interrupted evaluation for tuning.
 
 ## Shut down
 

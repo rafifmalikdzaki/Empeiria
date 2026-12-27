@@ -140,3 +140,23 @@ test("keeps inconsistent completions out of the chart and makes the reason visib
   await expect(panel.getByRole("progressbar")).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Capture study" })).toBeVisible()
 })
+
+test("distinguishes an opening marker from a live controller or a verified result", async ({ page }) => {
+  const panel = await visit(page, { complete: false, status: "running", attempts: 43 })
+  await expect(panel.getByText("Opened · Awaiting results")).toBeVisible()
+  await expect(panel.getByText(/cannot confirm that the controller is still running/)).toBeVisible()
+  await expect(panel.getByRole("progressbar")).toHaveAttribute("value", "43")
+  await expect(panel.getByRole("table")).toHaveCount(0)
+})
+
+test("leaves stopped evaluations unscored and tells the operator to preserve the opening", async ({
+  page,
+}) => {
+  const panel = await visit(page, { complete: false, status: "aborted", attempts: 456 })
+  await expect(panel.getByText("Stopped · Incomplete")).toBeVisible()
+  await expect(panel.getByText("456 of 1,080 attempts")).toBeVisible()
+  await expect(panel.getByText(/Do not resume or score/)).toBeVisible()
+  await expect(panel.getByRole("table")).toHaveCount(0)
+  await expect(panel.getByRole("figure")).toHaveCount(0)
+  await expect(panel.getByRole("button")).toHaveCount(0)
+})

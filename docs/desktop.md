@@ -15,7 +15,7 @@ An example always has an **Example** marker. The header of an actual recording g
 
 Launch `empeiria --sandbox` or choose **Sandbox**. The Debian package also includes an **Open Sandbox** action for desktop menus that support it. Run the deliberately incorrect report, compare the example fix with **Changes**, and follow each result to its recorded event. The [sandbox guide](sandbox.md) covers the CodeMirror editor, CLI, scratchpad, private history and pinned Docker image. The app loads the editor when you first open the workspace. A direct launch leaves the personal session list unopened until you navigate to it.
 
-**Studies** shows the progress of the local transfer evaluation. Once the completion record reconciles, switch between the held-out worker, either development worker and all workers. The top comparison shows full ledger against reported only. The four intervals below use the unchanged policy as the reference. **Resources** shows observed use and invalid responses. The desktop reads aggregate results without opening individual transfer attempts.
+**Studies** counts saved attempts for a local transfer evaluation. **Opened** means the opening marker exists. Check the controller separately to confirm it is running. **Stopped** marks an incomplete evaluation whose attempts must stay out of the results. Once the completion record reconciles, switch between the held-out worker, either development worker and all workers. The top comparison shows full ledger against reported only. The four intervals below use the unchanged policy as the reference. **Resources** shows observed use and invalid responses. The desktop reads aggregate results without opening individual transfer attempts.
 
 ## Run from source
 
