@@ -19,6 +19,7 @@ from .redact import clean, redact_slices
 
 LEGACY = "ATIF-v1.8"
 CURRENT = "ATIF-v2.0"
+NAMESPACE = "io.github.rafifmalikdzaki.empeiria"
 ROLES = {"agent", "user", "system"}
 
 
@@ -105,6 +106,7 @@ class _Run:
     start: dict = field(default_factory=dict)
     end: dict = field(default_factory=dict)
     records: list = field(default_factory=list)
+    observation_count: int = 0
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     names: dict = field(default_factory=dict)
 
@@ -142,6 +144,12 @@ class _Run:
         for source, record in self.records:
             if self.version == LEGACY:
                 yield from self.legacy_step(source, record)
+            elif "observation" in record:
+                info = record["observation"]
+                fields = {"text": info["text"]}
+                if info.get("stream") in ("stdout", "stderr"):
+                    fields["stream"] = info["stream"]
+                yield self.row(source, "output", **fields)
             elif "step" in record:
                 yield from self.step(source, _object(record["step"]))
             elif "action" in record:
@@ -324,6 +332,24 @@ def _current(meta, lines):
     for number, line in enumerate(lines, 2):
         record = _object(parse(line))
         kind = _id(record["type"])
+        if kind == "extension" and not streaming:
+            extension = record.get("extension")
+            if (
+                not isinstance(extension, dict)
+                or extension.get("namespace") != NAMESPACE
+            ):
+                continue
+            info = _object(extension["data"])
+            if info.get("format") != "observation/1":
+                continue
+            if not isinstance(info.get("text"), str):
+                raise ValueError("invalid observation")
+            run = runs[_id(record["trajectory_id"])]
+            ref = {"line": number, **_pick(info, "timestamp", "event_id")}
+            # Observations are never commands, process exits or approval decisions.
+            run.records.append((ref, {"observation": info}))
+            run.observation_count += 1
+            continue
         if kind not in {"meta", "event", "session", "trajectory", "step"}:
             continue  # Extensions and future record types have no neutral equivalent.
         sid = record.get("session_id")
@@ -390,8 +416,11 @@ def _current(meta, lines):
             run = runs[tid]
             step = _object(record["step"])
             step_number = _number(step["step_id"])
-            if step_number != _number(run.header.get("first_step_id", 1)) + len(
-                run.records
+            if (
+                step_number
+                != _number(run.header.get("first_step_id", 1))
+                + len(run.records)
+                - run.observation_count
             ):
                 raise ValueError("unexpected step number")
             ref.update(
@@ -412,7 +441,8 @@ def _current(meta, lines):
         if (
             not streaming
             and "step_count" in run.header
-            and _number(run.header["step_count"], minimum=0) != len(run.records)
+            and _number(run.header["step_count"], minimum=0)
+            != len(run.records) - run.observation_count
         ):
             raise ValueError("step count mismatch")
         yield run

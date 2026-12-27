@@ -18,6 +18,11 @@ def main():
         sub.add_argument("--agent", required=True)
         sub.add_argument("--run", required=True)
     commands.add_parser("request", help="workbench request on stdin")
+    export = commands.add_parser(
+        "export-atif", help="print an ATIF 2.0 projection to stdout"
+    )
+    export.add_argument("run_id")
+    export.add_argument("--agent")
     for mode in (
         "inspect",
         "detect",
@@ -64,6 +69,11 @@ def main():
     try:
         from faultbook.workbench import dispatch
 
+        if args.command == "export-atif":
+            from faultbook import exchange, runs
+
+            sys.stdout.write(exchange.render(runs.read(args.run_id, args.agent)))
+            return 0
         if args.command == "report_issue":
             result = flags.report(
                 args.agent, args.run, parse(bounded_read(sys.stdin.buffer))
