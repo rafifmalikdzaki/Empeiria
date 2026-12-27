@@ -153,37 +153,37 @@ RULES = (
     (tool_failure, ("tool_errors",), "tool use", "A tool reported a failure"),
     (
         retry_loop,
-        ("tool_calls",),
+        ("tool_calls", "tool_arguments"),
         "planning",
         "Three similar attempts used the same tool",
     ),
     (
         repair,
-        ("checks", "file_changes"),
+        ("named_checks", "file_changes"),
         "verification",
         "A check passed after a failure and an edit",
     ),
     (
         unchecked_success,
-        ("final_message", "checks", "file_changes", "complete"),
+        ("final_message", "checks", "verified_status", "file_changes", "complete"),
         "verification",
         "The final answer claims passing checks without a recorded pass after the last edit",
     ),
     (
         weakened_check,
-        ("file_changes",),
+        ("file_changes", "test_changes"),
         "verification",
         "A change may have weakened a check",
     ),
     (
         abandoned_work,
-        ("run_end", "tool_errors", "complete"),
+        ("run_end", "outcomes", "complete"),
         "tool use",
         "The run ended without another successful tool or check",
     ),
     (
         repeated_fault,
-        ("tool_errors", "other_runs"),
+        ("outcomes", "other_runs"),
         "tool use",
         "The same failure was observed in another run",
     ),
@@ -201,7 +201,7 @@ def analyze(run, others=(), visibility=None):
     seen = {
         **seen,
         "other_runs": any(
-            o.visibility.get("tool_errors")
+            o.visibility.get("outcomes")
             and (o.agent, o.run_id) != (run.agent, run.run_id)
             for o in others
         ),

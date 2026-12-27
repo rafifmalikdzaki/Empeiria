@@ -20,6 +20,43 @@ class Detection(PrivateHome):
         self.assertEqual({"not_observable"}, set(obs["coverage"].values()))
         self.assertEqual(obs["findings"], [])
 
+    def test_missing_arguments_changes_and_unknown_checks_do_not_count_as_coverage(
+        self,
+    ):
+        self.send("tool_result", "error", name="shell", output="file missing")
+        self.send("file_change", path="app.py")
+        self.send("check", "unknown", name="tests", text="done")
+        self.send("message", role="final", text="Tests passed")
+        result = rules.analyze(runs.read("sample"))
+        self.assertEqual(result["coverage"]["tool_failure"], "found")
+        for name in ("retry_loop", "repair", "unchecked_success", "weakened_check"):
+            self.assertEqual(result["coverage"][name], "not_observable", name)
+        self.assertFalse(
+            any("rule:unchecked_success" in f["found_by"] for f in result["findings"])
+        )
+
+    def test_check_only_evidence_and_recovery_do_not_imply_visible_tool_calls(self):
+        self.send("check", "error", name="suite", text="bad rows")
+        self.send("file_change", diff="-assert total == 8")
+        self.send("check", "ok", name="suite", text="rows corrected")
+        self.send("run_end", "ok", exit_code=0)
+        result = rules.analyze(runs.read("sample"))
+        self.assertEqual(result["coverage"]["tool_failure"], "not_observable")
+        self.assertEqual(result["coverage"]["retry_loop"], "not_observable")
+        self.assertEqual(result["coverage"]["repair"], "found")
+        self.assertEqual(result["coverage"]["weakened_check"], "found")
+        self.assertEqual(result["coverage"]["abandoned_work"], "no_match")
+
+    def test_unresolved_check_status_after_edit_keeps_claim_unknown(self):
+        self.send("check", "ok", name="suite")
+        self.send("file_change", path="demo")
+        self.send("check", "unknown", name="suite")
+        self.send("message", role="final", text="All tests passed.")
+        self.assertEqual(
+            rules.analyze(runs.read("sample"))["coverage"]["unchecked_success"],
+            "not_observable",
+        )
+
     def test_each_rule_on_specific_events(self):
         for x in ["one", "two"]:
             for i in range(3):

@@ -121,19 +121,42 @@ class Run:
             r["capture"] == "hook" for r in self.rows
         )
         seen = visibility(profile_for(self.rows)) if direct else {}
-        kinds = {r["kind"] for r in self.facts}
-        tools = bool(kinds & {"tool_result", "check"})
+        facts = self.facts
+        tools = [r for r in facts if r["kind"] == "tool_result"]
+        checks = [r for r in facts if r["kind"] == "check"]
+        edits = [r for r in facts if r["kind"] == "file_change"]
+        tool_errors = any(r["status"] != "unknown" for r in tools) or seen.get(
+            "tool_errors", False
+        )
+        known = [r for r in checks if r["status"] != "unknown"]
+        # A path alone cannot tell us how tests changed. Likewise a check with
+        # unknown status after the latest edit is not evidence of a missing pass.
+        uncertain = passed = False
+        for r in facts:
+            if r["kind"] == "file_change":
+                uncertain = passed = False
+            if r["kind"] == "check":
+                uncertain |= r["status"] == "unknown"
+                passed |= r["status"] == "ok"
         return {
             **seen,
-            "tool_calls": tools or seen.get("tool_calls", False),
-            "tool_errors": any(
-                r["kind"] in {"tool_result", "check"} and r["status"] != "unknown"
-                for r in self.facts
-            )
-            or seen.get("tool_errors", False),
-            "file_changes": "file_change" in kinds or seen.get("file_changes", False),
+            "tool_calls": bool(tools) or seen.get("tool_calls", False),
+            "tool_arguments": any(
+                r["data"].get("name") and r["data"].get("arguments") is not None
+                for r in tools
+            ),
+            "tool_errors": tool_errors,
+            "file_changes": bool(edits) or seen.get("file_changes", False),
+            "test_changes": any(
+                bool(r["data"].get("diff"))
+                or (r["data"].get("deleted") is True and bool(r["data"].get("path")))
+                for r in edits
+            ),
             "final_message": bool(self.final),
-            "checks": "check" in kinds,
+            "checks": bool(known),
+            "named_checks": any(r["data"].get("name") for r in known),
+            "verified_status": bool(known) and (passed or not uncertain),
+            "outcomes": bool(known) or tool_errors,
             "run_end": self.exit_code is not None,
             "complete": not self.incomplete,
         }
