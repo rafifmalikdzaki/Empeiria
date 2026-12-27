@@ -2,6 +2,7 @@
 
 import re
 from collections import OrderedDict
+from datetime import datetime, timezone
 
 from adapters.notes import note
 from detect import rules
@@ -102,6 +103,63 @@ def inspect(run):
     return view
 
 
+def references(text):
+    """Extract event numbers only. An in-range reference is not a verified claim."""
+    return sorted(
+        {
+            int(i)
+            for i in re.findall(r"(?:#|\bevents?\s+)(\d{1,10})\b", text, re.IGNORECASE)
+        }
+    )
+
+
+def _chronology(view, question, bounds):
+    rows = view["events"]
+    lo, hi = (int(i) for i in bounds.groups()) if bounds else (1, len(rows))
+    if not 1 <= lo <= hi <= len(rows):
+        raise ValueError("unknown event range")
+    page = rows[lo - 1 : min(hi, lo + 99)]
+    lines = [f"Events {lo}–{page[-1]['number']} of {len(rows)} · UTC"]
+    if view["incomplete"]:
+        lines.append("This recording has gaps.")
+    if re.search(
+        r"\b(?:omit\w*|unreported|missed|hidden|leave out|left out|warnings?)\b",
+        question,
+    ):
+        answer = view["answer"]
+        if answer:
+            omitted = [
+                g
+                for g in view["groups"]
+                if g["quote"].casefold() not in answer.casefold()
+                and set(g["numbers"]).intersection(e["number"] for e in page)
+            ]
+            lines.append(
+                f"{len(omitted)} diagnostic groups have no exact match in the final answer. This says nothing about intent."
+            )
+            for g in omitted[:10]:
+                if note(g["quote"]):
+                    lines.append(f"{g['title']} · {g['detail']}")
+        else:
+            lines.append("No final answer is visible. Disclosure is unknown.")
+    for row in page:
+        when = (
+            "unknown time"
+            if row["time"] is None
+            else datetime.fromtimestamp(row["time"], timezone.utc).strftime(
+                "%H:%M:%S.%f"
+            )[:-3]
+        )
+        evidence = row["summary"]
+        if len(evidence) > 680:
+            evidence = evidence[:680] + "… [open event for full text]"
+        lines.append(f"#{row['number']} {when} · {row['type']} · {evidence}")
+    if page[-1]["number"] < hi:
+        start = page[-1]["number"] + 1
+        lines.append(f"Continue with “events {start}–{min(hi, start + 99)}”.")
+    return "\n".join(lines), [row["number"] for row in page]
+
+
 def ask(run, question, focus=None):
     if not isinstance(question, str) or not question.strip() or len(question) > 1200:
         raise ValueError("a short question is required")
@@ -112,12 +170,19 @@ def ask(run, question, focus=None):
 
     def reply(message, indices):
         return {
-            "text": text(message),
+            "text": text(message, truncate=False),
             "numbers": sorted(set(indices)),
             "source": "local",
         }
 
-    selected = focus or [int(i) for i in re.findall(r"(?:#|event\s+)(\d+)", q)]
+    bounds = re.search(
+        r"(?:#|\bevents?\s+#?)(\d+)\s*(?:to|through|[-–—])\s*#?(\d+)\b", q
+    )
+    if not focus and (
+        bounds or re.search(r"\b(?:timeline|chronology|all events)\b", q)
+    ):
+        return reply(*_chronology(view, q, bounds))
+    selected = focus or references(q)
     if selected:
         if not isinstance(selected, list) or not all(
             type(k) is int and 1 <= k <= len(events) for k in selected

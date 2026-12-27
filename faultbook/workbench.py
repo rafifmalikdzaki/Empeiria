@@ -137,10 +137,13 @@ def _session(action, req, run):
                 + "\n"
                 + str([(i, runs.describe(r)) for i, r in enumerate(run.rows, 1)])
             )
+            answer = provider.ask(prompt, provider.credential())
+            cited = inspector.references(answer)
             return {
                 "source": "external",
-                "numbers": [],
-                "text": provider.ask(prompt, provider.credential()),
+                "numbers": [n for n in cited if 1 <= n <= len(run.rows)],
+                "text": answer,
+                "unverified": True,
             }
         return inspector.ask(run, req["question"], req.get("focus"))
     if action == "save_label":
@@ -162,11 +165,12 @@ def _session(action, req, run):
     if action in ("record", "detect"):
         others = []
         if req.get("cross_run"):
-            others = [
-                runs.read(r["run_id"], r["agent"])
+            selected = [
+                (r["run_id"], r["agent"])
                 for r in runs.catalog()
                 if (r["agent"], r["run_id"]) != (run.agent, run.run_id)
             ]
+            others = list(runs.read_many(selected))
         result = rules.analyze(run, others)
         previous = [
             r

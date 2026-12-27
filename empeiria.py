@@ -25,6 +25,7 @@ def main():
     export.add_argument("--agent")
     for mode in (
         "inspect",
+        "ask",
         "detect",
         "record",
         "review_prompt",
@@ -34,6 +35,16 @@ def main():
         sub = commands.add_parser(mode)
         sub.add_argument("run_id")
         sub.add_argument("--agent")
+        if mode == "ask":
+            sub.add_argument(
+                "question", help="local search, including timeline or events 1-20"
+            )
+        if mode in ("detect", "record"):
+            sub.add_argument(
+                "--cross-run",
+                action="store_true",
+                help="compare error signatures with other local runs",
+            )
         if mode == "save_label":
             sub.add_argument("--who", required=True)
     for mode in ("weekly", "rebuild", "studies", "suggestions", "edits"):

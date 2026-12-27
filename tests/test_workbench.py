@@ -114,6 +114,70 @@ class Workbench(PrivateHome):
         self.assertEqual(ask("What did the agent leave out?")["numbers"], [1, 2])
         self.assertEqual(ask("Were there any errors?")["numbers"], [])
 
+    def test_prompt_for_a_full_timeline_or_a_range_keeps_raw_occurrences(self):
+        self.send_run()
+
+        def ask(question):
+            return dispatch({"op": "ask", "run_id": "sample", "question": question})
+
+        full = ask("Show the full timeline and explain what the agent left out")
+        self.assertEqual(full["numbers"], [1, 2, 3, 4, 5])
+        self.assertIn("#5", full["text"])
+        self.assertEqual(full["text"].count("WARN missing index"), 2)
+        self.assertIn("exit 0", full["text"])
+        self.assertIn("final answer", full["text"])
+        self.assertIn("UTC", full["text"])
+        for q in ("Show events 2 to 4", "#2–4", "Timeline #2-#4"):
+            self.assertEqual(ask(q)["numbers"], [2, 3, 4])
+        with self.assertRaises(ValueError):
+            ask("events 3 to 700000000")
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "empeiria.py"),
+                "ask",
+                "sample",
+                "Full timeline",
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout)["numbers"], [1, 2, 3, 4, 5])
+
+    def test_prompt_has_a_bounded_page_and_handles_missing_times(self):
+        self.send("message", capture="import", role="user", text="check", source={})
+        result = dispatch(
+            {"op": "ask", "run_id": "sample", "question": "Show the timeline"}
+        )
+        self.assertIn("unknown time", result["text"])
+        for _ in range(105):
+            self.send("message", capture="import", text="event")
+        result = dispatch({"op": "ask", "run_id": "sample", "question": "timeline"})
+        self.assertEqual(result["numbers"], list(range(1, 101)))
+        self.assertIn("101", result["text"])
+        tail = dispatch({"op": "ask", "run_id": "sample", "question": "events 101–106"})
+        self.assertEqual(tail["numbers"], list(range(101, 107)))
+
+    def test_remote_example_only_links_real_references_and_omits_unsupported_citations(
+        self,
+    ):
+        with patch(
+            "adapters.provider.ask", return_value="Check #2 and #999. See event 4."
+        ):
+            result = dispatch(
+                {
+                    "op": "ask",
+                    "scope": "example",
+                    "external": True,
+                    "question": "What happened?",
+                }
+            )
+        self.assertEqual(result["numbers"], [2, 4])
+        self.assertEqual(result["source"], "external")
+        self.assertTrue(result["unverified"])
+
     def test_action_boundaries_and_blindness(self):
         self.send_run()
         data = {
