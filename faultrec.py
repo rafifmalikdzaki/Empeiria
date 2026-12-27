@@ -5,6 +5,7 @@ faultrec.py run --agent NAME -- COMMAND...   wrap any command-line agent
 faultrec.py hook --agent NAME                translate one hook event (stdin)
 faultrec.py event                            accept one neutral event (stdin)
 faultrec.py import-atif PATH                 import ATIF 1.8 or 2.0 (- for stdin)
+faultrec.py timeline RUN_ID                  inspect a run (--latest or --list)
 """
 
 import argparse
@@ -77,6 +78,17 @@ def main():
     commands.add_parser("import-atif", help="import local ATIF sessions").add_argument(
         "path", help="local file, or - for standard input"
     )
+    view = commands.add_parser("timeline", help="read recorded evidence")
+    choice = view.add_mutually_exclusive_group(required=True)
+    choice.add_argument("run_id", nargs="?")
+    choice.add_argument("--latest", action="store_true", help="last modified run")
+    choice.add_argument(
+        "--list", action="store_true", help="list local runs, newest first"
+    )
+    view.add_argument("--agent", help="filter by agent or disambiguate a shared ID")
+    view.add_argument(
+        "--full", action="store_true", help="show complete stored event data"
+    )
     args = parser.parse_args()
     if args.mode == "run":
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
@@ -84,6 +96,10 @@ def main():
             parser.error("run needs a command after --")
         return run(args.agent, command)
     try:
+        if args.mode == "timeline":
+            from faultbook.timeline import timeline
+
+            return timeline(args)
         if args.mode == "import-atif":
             from faultbook.atif import import_atif
 
