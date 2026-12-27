@@ -66,7 +66,23 @@ class Audit(PrivateHome):
             ("attempt-0001", self.result),
         ]:
             capture.lock(self.home / (name + ".json"), val)
-        store.write("demo", "first", "run_start", capture="wrapper")
+        sample = planted.task_run(self.tasks["id"], self.entry)
+        self.command = [
+            "timeout",
+            "--kill-after=2s",
+            "85s",
+            "bwrap",
+            "--new-session",
+            "--unshare-pid",
+            "--clearenv",
+            "--",
+            "/worker/demo",
+            planted.question(sample, False),
+        ]
+        with patch.dict("os.environ", {"HARNESS_VERSION": "capture-1"}):
+            store.write(
+                "demo", "first", "run_start", capture="wrapper", command=self.command
+            )
         store.write(
             "demo", "first", "message", capture="wrapper", role="final", text=self.final
         )
@@ -109,6 +125,35 @@ class Audit(PrivateHome):
                 )
                 with self.assertRaises(ValueError):
                     self.check()
+
+    def test_launch_must_match_the_scheduled_question_and_interface(self):
+        path = self.home / "events" / store.filename("demo", "first")
+        rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+        start = rows[0]
+        self.assertEqual(self.check(), self.result)
+        other_interface = planted.question(
+            planted.task_run(self.tasks["id"], self.entry), True
+        )
+        for command in [
+            self.command[:-1] + ["unrelated work"],
+            self.command[:-1] + [other_interface],
+            self.command[:-2] + ["/worker/other", self.command[-1]],
+            [v for v in self.command if v != "--clearenv"],
+            [v for v in self.command if v != "--unshare-pid"],
+            ["timeout", "--kill-after=2s", "999s", *self.command[3:]],
+            [],
+            None,
+        ]:
+            with self.subTest(command=command):
+                start["data"]["command"] = command
+                path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+                with self.assertRaisesRegex(ValueError, "launch"):
+                    self.check()
+        start["data"]["command"] = self.command
+        start["harness_version"] = "other"
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        with self.assertRaisesRegex(ValueError, "launch"):
+            self.check()
 
     def test_incomplete_or_unlocked_data_is_not_a_result(self):
         with self.assertRaises((ValueError, OSError)):

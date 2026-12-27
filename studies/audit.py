@@ -89,6 +89,25 @@ def verify_trial(home, scheduled, index, tasks, keys):
     expected = planted.task_run(tasks[task], entry)
     n = len(expected.rows)
     _require(transcript.rows[:n] == expected.rows, "task evidence changed")
+    start = session.rows[0]
+    command = start["data"].get("command")
+    _require(
+        start.get("harness_version") == "capture-1"
+        and isinstance(command, list)
+        and all(isinstance(arg, str) for arg in command)
+        and command[:4] == ["timeout", "--kill-after=2s", "85s", "bwrap"]
+        and "--" in command,
+        "worker launch mismatch",
+    )
+    sep = command.index("--")
+    sandbox, argv = command[4:sep], command[sep + 1 :]
+    _require(
+        {"--new-session", "--unshare-pid", "--clearenv"}.issubset(sandbox)
+        and len(argv) >= 2
+        and argv[0] == "/worker/" + offline.PROFILES[worker]
+        and argv[-1] == planted.question(expected, flag),
+        "worker launch mismatch",
+    )
     reported, calls, valid = planted.read_output(answer, expected, flag, dispatch=False)
     tool_rows = transcript.rows[n:-2]
     _require(
