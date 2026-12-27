@@ -8,7 +8,7 @@ from pathlib import Path
 from adapters import provider
 from detect import reviewer, rules, scoring
 from diagnose import replay
-from ledger import journal, labels, library
+from ledger import batches, journal, labels, library
 from teach import exercises
 
 from . import atif, inspector, runs, store
@@ -224,6 +224,29 @@ def _dispatch(req, collection):
             else runs.read(req["run_id"], req.get("agent"))
         )
         return _session(action, req, run)
+    if collection in ("personal", "pilot", "capture"):
+        if action == "batch":
+            return batches.progress(req["who"])
+        if action == "sample":
+            if collection != "personal" and not _report(collection)["complete"]:
+                raise ValueError("wait for the study to finish")
+            return batches.sample(req["who"], collection != "personal")
+        if action == "next":
+            return batches.current(req["who"])
+        if action == "mark":
+            return batches.submit(
+                req["who"], req["proof"], req["choice"], req["faults"]
+            )
+        if action == "batch_labels":
+            return batches.mine(req["who"])
+        if action == "promote_batch":
+            return batches.promote(req["who"], req["key"])
+        if action == "agreement":
+            return batches.compare(req["who"], req["other"])
+        if action == "batch_score":
+            return batches.score(
+                req["who"], lambda r: _session("detect", {}, r)["findings"]
+            )
     if action == "labels":
         return labels.mine(req["who"])
     if action == "compare":
@@ -242,8 +265,8 @@ def _dispatch(req, collection):
         selected = {(r["run"]["session_id"], r["run"]["agent"]) for r in gold}
         found = [
             f
-            for rid, agent in sorted(selected)
-            for f in _session("detect", {}, runs.read(rid, agent))["findings"]
+            for run in (runs.read_many(sorted(selected)) if selected else ())
+            for f in _session("detect", {}, run)["findings"]
         ]
         return scoring.score(gold, found)
     if action == "weekly":

@@ -31,25 +31,31 @@ def catalog():
 
 
 def read(run_id, agent=None):
+    return next(read_many([(run_id, agent)]))
+
+
+def read_many(requests):
+    """Join each selected session in input order with one catalog scan."""
     with store.directory() as folder:
         entries = list(timeline._entries(folder))
-        found = [
-            e
-            for e in entries
-            if e.run_id == run_id and (agent is None or e.agent == agent)
-        ]
-        if len(found) != 1:
-            raise ValueError("missing or ambiguous run")
-        rows, damaged = timeline.collect(folder, entries, found[0])
-        if len({r["event_id"] for r in rows}) != len(rows):
-            raise ValueError("duplicate event identifier")
-        return Run(
-            found[0].run_id,
-            found[0].agent,
-            found[0].capture,
-            clean(rows, truncate=False),
-            damaged,
-        )
+        for run_id, agent in requests:
+            found = [
+                e
+                for e in entries
+                if e.run_id == run_id and (agent is None or e.agent == agent)
+            ]
+            if len(found) != 1:
+                raise ValueError("missing or ambiguous run")
+            rows, damaged = timeline.collect(folder, entries, found[0])
+            if len({r["event_id"] for r in rows}) != len(rows):
+                raise ValueError("duplicate event identifier")
+            yield Run(
+                found[0].run_id,
+                found[0].agent,
+                found[0].capture,
+                clean(rows, truncate=False),
+                damaged,
+            )
 
 
 def level(row):

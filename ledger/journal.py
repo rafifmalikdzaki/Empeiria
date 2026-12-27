@@ -14,6 +14,8 @@ from faultbook.redact import clean
 def _name(table):
     if table not in {
         "labels",
+        "review_batches",
+        "decisions",
         "faults",
         "groups",
         "replays",
