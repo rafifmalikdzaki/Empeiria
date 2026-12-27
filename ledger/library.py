@@ -256,21 +256,74 @@ def _parents():
     return parents
 
 
+# A deliberately small vocabulary of observable symptoms. Shared wording
+# proposes review only, never a common cause or an automatic merge.
+FAMILIES = (
+    (
+        "Missing file or path",
+        r"\b(?:enoent|filenotfounderror|no such file(?: or directory)?|(?:file|path) not found|cannot find (?:the )?(?:file|path)|missing (?:file|path))\b",
+    ),
+    (
+        "Permission denied",
+        r"\b(?:eacces|eperm|permissionerror|permission denied|access (?:is )?denied|operation not permitted)\b",
+    ),
+    ("Out of disk space", r"\b(?:enospc|no space left on device|disk (?:is )?full)\b"),
+    (
+        "Connection refused",
+        r"\b(?:econnrefused|connectionrefusederror|connection (?:was )?refused)\b",
+    ),
+    (
+        "Operation timed out",
+        r"\b(?:etimedout|timeouterror|timed out|timeout expired)\b",
+    ),
+    (
+        "Insufficient memory",
+        r"\b(?:enomem|memoryerror|out of memory|cannot allocate memory)\b",
+    ),
+)
+
+
+def _family(value):
+    matches = [
+        reason
+        for reason, pattern in FAMILIES
+        if re.search(pattern, value, re.IGNORECASE)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _reference(f):
+    return {
+        "agent": f["run"]["agent"],
+        "run_id": f["run"]["session_id"],
+        "event_id": f["evidence"][0]["event_id"],
+        "quote": f["evidence"][0]["quote"],
+        "symptom": f["symptom"],
+    }
+
+
 def suggestions():
     parents = _parents()
     examples = {parents.get(r["group_id"], r["group_id"]): r for r in active()}
     pairs = []
+    families = {k: _family(r["signature"]) for k, r in examples.items()}
     for a, b in itertools.combinations(sorted(examples), 2):
         x, y = examples[a], examples[b]
         if x["category"] != y["category"]:
             continue
-        score = SequenceMatcher(
-            None, x["signature"][:300], y["signature"][:300]
-        ).ratio()
-        if score >= 0.65:
+        if families[a] and families[b] and families[a] != families[b]:
+            continue
+        shared = families[a] and families[a] == families[b]
+        matcher = SequenceMatcher(None, x["signature"][:300], y["signature"][:300])
+        if not shared and matcher.quick_ratio() < 0.65:
+            continue
+        score = matcher.ratio()
+        if shared or score >= 0.65:
             pairs.append(
                 {
                     "groups": [a, b],
+                    "reason": families[a] if shared else "Similar error text",
+                    "references": [_reference(x), _reference(y)],
                     "similarity": round(score, 3),
                     "examples": [x["fault_id"], y["fault_id"]],
                 }
@@ -280,7 +333,10 @@ def suggestions():
 
 def approve_merge(left, right, who):
     groups = sorted([left, right])
-    if left == right or not set(groups).issubset({r["group_id"] for r in active()}):
+    parents = _parents()
+    if parents.get(left, left) == parents.get(right, right) or not set(groups).issubset(
+        {r["group_id"] for r in active()}
+    ):
         raise ValueError("select two distinct groups")
     return journal.add(
         "groups",

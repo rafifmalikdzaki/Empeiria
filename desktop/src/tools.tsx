@@ -63,7 +63,12 @@ type Report = {
   best_evidence: { quote: string }
   links: { run_id: string; event_id: string; agent: string }[]
 }
-type Suggestion = { groups: [string, string]; similarity: number; examples: [string, string] }
+type Suggestion = {
+  groups: [string, string]
+  similarity: number
+  reason: string
+  references: { agent: string; run_id: string; event_id: string; quote: string; symptom: string }[]
+}
 type Replay = {
   supported: boolean
   status: string
@@ -560,13 +565,23 @@ function Ledger({ shell }: Props) {
         <>
           <State {...suggestions} />
           <p className="muted">
-            Compare similar error signatures. Only an explicit approval combines them in reports.
+            Compare related error messages. A shared symptom can have different causes. Only an explicit
+            approval combines these groups in reports.
           </p>
           {suggestions.data?.length === 0 && <Empty icon={LayersIcon} title="No group suggestions" />}
           {suggestions.data?.map((p) => (
             <section className="paper spaced" key={p.groups.join()}>
-              {p.examples.map((k) => (
-                <p key={k}>{ledger.data?.find((r) => r.fault_id === k)?.symptom || k}</p>
+              <h2>{p.reason}</h2>
+              {p.references.map((ref) => (
+                <button
+                  key={ref.event_id}
+                  className="evidence-row"
+                  onClick={() => shell.open(ref, scope, ref.event_id)}
+                >
+                  <span>{shorten(ref.event_id)}</span>
+                  {ref.quote}
+                  <ArrowUpRight size={14} />
+                </button>
               ))}
               <div className="section-line">
                 <span>{pct(p.similarity)} text similarity</span>
@@ -584,8 +599,12 @@ function Ledger({ shell }: Props) {
           description="Future reports will count these groups together. Original signatures stay in the audit history."
           onClose={() => setMerge(null)}
         >
-          {merge.groups.map((k) => (
-            <pre key={k}>{k}</pre>
+          {merge.groups.map((k, i) => (
+            <div key={k}>
+              <h3>{merge.references[i].symptom}</h3>
+              <code>{k}</code>
+              <pre>{merge.references[i].quote}</pre>
+            </div>
           ))}
           <div className="modal-actions">
             <button

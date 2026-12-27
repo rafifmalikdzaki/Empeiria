@@ -100,6 +100,50 @@ class Library(PrivateHome):
         self.assertEqual(len(library.weekly()), 1)
         self.assertEqual(len({r["group_id"] for r in journal.latest("faults")}), 2)
 
+    def test_different_wordings_need_review_and_show_each_source(self):
+        for name, message in [
+            ("first", "ENOENT"),
+            ("second", "FileNotFoundError for interpreter settings"),
+            ("third", "EACCES"),
+        ]:
+            library.record(*self.candidate(name, message))
+        suggestions = library.suggestions()
+        self.assertEqual(len(suggestions), 1)
+        pair = suggestions[0]
+        self.assertEqual(pair["reason"], "Missing file or path")
+        self.assertEqual({r["run_id"] for r in pair["references"]}, {"first", "second"})
+        for ref in pair["references"]:
+            run = runs.read(ref["run_id"], ref["agent"])
+            self.assertIn(ref["event_id"], [e["event_id"] for e in run.rows])
+            self.assertTrue(ref["quote"])
+        self.assertEqual(len(library.weekly()), 3)
+        library.approve_merge(*pair["groups"], "local")
+        self.assertEqual(len(library.weekly()), 2)
+        self.assertFalse(library.suggestions())
+
+    def test_distinct_error_families_cannot_merge_by_shared_prefix(self):
+        for name, code in [("x", "ENOENT"), ("y", "EACCES")]:
+            library.record(
+                *self.candidate(
+                    name,
+                    "Operation on the long synthetic example file returned " + code,
+                )
+            )
+        self.assertFalse(library.suggestions())
+
+    def test_repeated_transitive_merges_are_rejected(self):
+        ids = []
+        for n in range(3):
+            fault = library.record(
+                *self.candidate(str(n), f"connection refused on unit {n}")
+            )
+            ids.append(fault["group_id"])
+        library.approve_merge(ids[0], ids[1], "reader")
+        library.approve_merge(ids[1], ids[2], "reader")
+        with self.assertRaises(ValueError):
+            library.approve_merge(ids[2], ids[0], "reader")
+        self.assertEqual(len(library.weekly()), 1)
+
     def test_deduplicate_repeated_recording_and_retire(self):
         run, item = self.candidate()
         one = library.record(run, item)
