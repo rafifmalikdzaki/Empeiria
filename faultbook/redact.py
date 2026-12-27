@@ -15,10 +15,10 @@ _SECRET_KEY = re.compile(
 _ASSIGNMENT = re.compile(
     r"""(?ix)
     (?P<prefix>
-        (?:\b[\w-]*"""
+        (?<![\w-])(?:[\w-]*"""
     + _CREDENTIAL
     + r"""["']?\s*[:=]\s*
-        |(?<!\w)--?[\w-]*"""
+        |--?[\w-]*"""
     + _CREDENTIAL
     + r"""\s+)
     )
@@ -26,7 +26,7 @@ _ASSIGNMENT = re.compile(
     """
 )
 _AUTH = re.compile(r"(?i)\b(bearer|basic)[ \t]+[^\s\"',}]+")
-_URL = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)[^/\s@]+@")
+_URL = re.compile(r"(?i)((?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://)[^/\s@]+@")
 _TOKEN = re.compile(
     r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[\w]{20,}|AKIA[0-9A-Z]{16})\b"
 )
@@ -37,9 +37,11 @@ _PEM = re.compile(KEY_START.pattern + ".*?(?:" + KEY_END.pattern + r"|\Z)", re.D
 
 def text(value):
     value = _PEM.sub(MASK, value)
-    value = _URL.sub(r"\1" + MASK + "@", value)
+    if "://" in value:
+        value = _URL.sub(r"\1" + MASK + "@", value)
     value = _AUTH.sub(r"\1 " + MASK, value)
-    value = _ASSIGNMENT.sub(r"\g<prefix>" + MASK, value)
+    if ":" in value or "=" in value or "-" in value:
+        value = _ASSIGNMENT.sub(r"\g<prefix>" + MASK, value)
     value = _TOKEN.sub(MASK, value)
     if len(value) > LIMIT:
         digest = hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()

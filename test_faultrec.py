@@ -1,6 +1,8 @@
 import json, os, subprocess, sys, tempfile, unittest
 import hashlib
 import stat
+import select
+import signal
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 HERE = Path(__file__).with_name("faultrec.py")
@@ -138,6 +140,124 @@ class Recorder(unittest.TestCase):
         self.assertEqual([r["kind"] for r in self.rows()][0], "run_start")
         self.assertEqual((self.rows()[-1]["kind"], self.rows()[-1]["status"], self.rows()[-1]["data"]["exit_code"]), ("run_end", "error", 3))
         self.assertEqual(len({r["run_id"] for r in self.rows()}), 1)
+    def wrapped_python(self, code):
+        return [sys.executable, str(HERE), "run", "--agent", "demo", "--",
+                sys.executable, "-c", code]
+
+    def test_no_newline_handshake(self):
+        command = self.wrapped_python(
+            "import os; os.write(1,b'ready'); os.read(0,1); os.write(2,b'finished')"
+        )
+        with subprocess.Popen(command, env=self.env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+            try:
+                ready, _, _ = select.select([child.stdout], [], [], 1.5)
+                self.assertTrue(ready, "the agent is waiting for input, output was withheld")
+                self.assertEqual(os.read(child.stdout.fileno(), 5), b"ready")
+            finally:
+                out, err = child.communicate(b"x", timeout=3)
+        self.assertEqual((child.returncode, out, err), (0, b"", b"finished"))
+
+    def test_recording_failure_never_writes_child_stderr(self):
+        (self.home / "events").touch()
+        r = subprocess.run(self.wrapped_python(
+            "import os;os.write(2,b'original');os._exit(7)"
+        ), capture_output=True, env=self.env, timeout=3)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (7, b"", b"original"))
+
+    def test_slow_ledger_does_not_block_child_or_exit(self):
+        delayed_writer = """
+import runpy, sys, time
+from unittest.mock import patch
+sys.argv = sys.argv[1:]
+with patch('faultbook.store.append', side_effect=lambda row: time.sleep(4)):
+    runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+        command = self.wrapped_python("print('out');raise SystemExit(3)")
+        r = subprocess.run([sys.executable, "-c", delayed_writer, *command[1:]],
+                           env=self.env, cwd=HERE.parent, capture_output=True, timeout=2)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (3, b"out\n", b""))
+
+    def test_git_cannot_consume_stdin_or_stall_agent(self):
+        git = self.home / "git"
+        git.write_text("#!/bin/sh\nread discard\nexec sleep 4\n")
+        git.chmod(0o700)
+        self.env["PATH"] = str(self.home) + os.pathsep + self.env["PATH"]
+        r = subprocess.run(self.wrapped_python("print(input())"), input=b"hello\n",
+                           env=self.env, capture_output=True, timeout=2)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"hello\n", b""))
+
+    def test_descendant_holding_output_pipe_does_not_delay_exit(self):
+        code = ("import sys,subprocess;subprocess.Popen([sys.executable,'-c',"
+                "'import time;time.sleep(3)']);print('parent finished')")
+        r = subprocess.run(self.wrapped_python(code), env=self.env, capture_output=True, timeout=2)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"parent finished\n", b""))
+
+    def test_output_redacts_multiline_key_and_preserves_stream_bytes(self):
+        payload = (b"before\n-----BEGIN PRIVATE KEY-----\nFAKE_KEY_BODY\n"
+                   b"-----END PRIVATE KEY-----\nafter\n--token FAKE_LAST")
+        r = subprocess.run(self.wrapped_python("import sys;sys.stdout.buffer.write(sys.stdin.buffer.read())"),
+                           env=self.env, input=payload, capture_output=True, timeout=3)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, payload, b""))
+        recorded = "".join(row["data"]["text"] for row in self.rows() if row["kind"] == "output")
+        self.assertNotIn("FAKE_", recorded)
+        self.assertIn("before", recorded)
+        self.assertIn("after", recorded)
+
+    def test_long_binary_streams_match_direct_execution(self):
+        code = ("import os;os.write(1,b'A'*350000+b'\\xff\\x00');"
+                "os.write(2,b'B'*300000+b'\\n');raise SystemExit(9)")
+        command = self.wrapped_python(code)
+        direct = subprocess.run(command[-3:], capture_output=True, timeout=3)
+        wrapped = subprocess.run(command, env=self.env, capture_output=True, timeout=5)
+        self.assertEqual((wrapped.returncode, wrapped.stdout, wrapped.stderr),
+                         (direct.returncode, direct.stdout, direct.stderr))
+        rows = self.rows()
+        outputs = [row["data"] for row in rows if row["kind"] == "output"]
+        self.assertEqual({r["stream"] for r in outputs}, {"stdout", "stderr"})
+        self.assertTrue(all(len(r["text"]) < 20100 and "[cut" in r["text"] for r in outputs))
+        self.assertEqual((rows[-1]["kind"], rows[-1]["data"]["exit_code"]), ("run_end", 9))
+
+    def test_long_punctuated_output_is_bounded(self):
+        payload = b"ab-" * 40_000 + b"\n" + b"-" * 120_000 + b"\n"
+        r = subprocess.run(self.wrapped_python("import sys;sys.stdout.buffer.write(sys.stdin.buffer.read())"),
+                           env=self.env, input=payload, capture_output=True, timeout=3)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, payload, b""))
+        self.assertEqual(self.rows()[-1]["kind"], "run_end")
+
+    def test_overlong_key_header_cannot_expose_next_line(self):
+        payload = (b"-----BEGIN PRIVATE KEY-----" + b" " * 600_000 + b"\n"
+                   b"FAKE_ON_NEXT_LINE\n-----END PRIVATE KEY-----\n")
+        r = subprocess.run(self.wrapped_python("import sys;sys.stdout.buffer.write(sys.stdin.buffer.read())"),
+                           env=self.env, input=payload, capture_output=True, timeout=3)
+        self.assertEqual((r.returncode, r.stdout), (0, payload))
+        outputs = [row["data"]["text"] for row in self.rows() if row["kind"] == "output"]
+        self.assertNotIn("FAKE_ON_NEXT_LINE", "".join(outputs))
+
+    def test_wrapper_relays_termination_and_records_child_response(self):
+        command = self.wrapped_python(
+            "import os,signal;signal.signal(signal.SIGTERM,lambda *_:os._exit(44));"
+            "print('ready',flush=True);signal.alarm(4);signal.pause()"
+        )
+        with subprocess.Popen(command, env=self.env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as proc:
+            try:
+                self.assertTrue(select.select([proc.stdout], [], [], 2)[0])
+                self.assertEqual(proc.stdout.readline(), b"ready\n")
+            finally:
+                proc.terminate()
+                proc.communicate(timeout=2)
+        self.assertEqual(proc.returncode, 44)
+        self.assertEqual(self.rows()[-1]["data"]["exit_code"], 44)
+
+    def test_terminated_child_preserves_signal(self):
+        code = "import os,signal;os.kill(os.getpid(),signal.SIGTERM)"
+        result = subprocess.run(self.wrapped_python(code), env=self.env, capture_output=True, timeout=3)
+        self.assertEqual(result.returncode, -signal.SIGTERM)
+        end = self.rows()[-1]
+        self.assertEqual((end["kind"], end["status"], end["data"]["exit_code"]),
+                         ("run_end", "error", -signal.SIGTERM))
+
     def test_hook_inside_wrapper_is_linked(self):
         code = ("import json,subprocess,sys;subprocess.run([sys.executable,sys.argv[1],'hook','--agent','x'],"
                 "input=json.dumps({'session_id':'s','hook_event_name':'Stop'}),text=True)")
