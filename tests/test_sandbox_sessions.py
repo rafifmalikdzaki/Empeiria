@@ -161,6 +161,49 @@ class SandboxSessions(PrivateHome):
         process.assert_not_called()
         self.assertEqual(list(dest.iterdir()), [])
 
+    def test_check_questions_link_the_verifier_and_sample_evidence_separately(self):
+        run = self.report(CASES["misquote"].starter)
+        ref = {"run_id": run["run_id"], "scope": "sandbox"}
+        result = workbench.dispatch({"op": "inspect", **ref})
+        self.assertIn("2 of 4", result["sandbox"]["summary"])
+        with patch("adapters.provider.ask") as provider:
+            reply = workbench.dispatch(
+                {"op": "ask", **ref, "question": "Why did the report fail with exit 0?"}
+            )
+            provider.assert_not_called()
+        self.assertEqual(reply["source"], "local")
+        self.assertIn("simulated worker exit was 0", reply["text"])
+        self.assertIn("verifier exited with code 1", reply["text"])
+        self.assertIn("Expected 8 rows, got 7", reply["text"])
+        self.assertNotIn("All 8 rows verified", reply["text"])
+        self.assertEqual(reply["numbers"], [1, 3, 7, 8, 9])
+        for number in reply["numbers"]:
+            self.assertIn(f"#{number}", reply["text"])
+        self.assertEqual(
+            workbench.dispatch({"op": "ask", **ref, "question": "check #5"})["numbers"],
+            [5],
+        )
+        self.assertEqual(
+            workbench.dispatch({"op": "ask", **ref, "question": "full timeline"})[
+                "numbers"
+            ],
+            list(range(1, 10)),
+        )
+
+    def test_check_questions_never_turn_missing_exits_into_valid_outcomes(self):
+        run = self.report(CASES["misquote"].solution, None)
+        answer = workbench.dispatch(
+            {
+                "op": "ask",
+                "scope": "sandbox",
+                "run_id": run["run_id"],
+                "question": "Which checks passed?",
+            }
+        )
+        self.assertIn("unknown", answer["text"])
+        self.assertNotIn("verifier exited with code 0", answer["text"])
+        self.assertIn(9, answer["numbers"])
+
     def test_one_run_per_ledger_and_no_partial_trace_while_busy(self):
         folder = self.home / "study" / "sandbox" / "review"
         folder.mkdir(parents=True)

@@ -529,6 +529,18 @@ button.sb-check:hover {
 }
 .sb-result-foot {
   justify-content: space-between;
+  flex-wrap: wrap;
+  container-type: inline-size;
+}
+.sb-result-foot button:first-of-type {
+  margin-left: auto;
+  gap: 4px;
+  margin-right: 6px;
+}
+@container (max-width: 414px) {
+  .sb-result-foot button > span {
+    display: none;
+  }
 }
 .sb-result-foot button,
 .sb-restore {

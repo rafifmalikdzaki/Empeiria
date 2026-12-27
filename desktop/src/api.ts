@@ -50,6 +50,7 @@ export type Fault = {
   retest_after: string
 }
 export type Session = Ref & {
+  sandbox?: { title: string; language: string; summary: string } | null
   answer: string | null
   answer_id: string | null
   outcome: string
@@ -119,12 +120,14 @@ export const pct = (v: number | null) =>
 export const shorten = (id: string) => (id.length > 12 ? id.slice(0, 8) : id)
 export type Page =
   "Sessions" | "Reviews" | "Fault ledger" | "Practice" | "Studies" | "Harness" | "Sandbox"
+export type Destination = string | { panel: "chat" }
+export type Anchor = { target: Destination; seq: number }
 export type Shell = {
   scope: Scope
   who: string
   revision: number
   navigate: (page: Page) => void
-  open: (entry: Ref, scope: Scope, event?: string) => void
+  open: (entry: Ref, scope: Scope, target?: Destination) => void
   notify: (value: string) => void
   refresh: () => void
 }

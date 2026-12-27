@@ -123,7 +123,12 @@ def _report(name):
 
 def _session(action, req, run):
     if action == "inspect":
-        return inspector.inspect(run)
+        view = inspector.inspect(run)
+        if req.get("scope") == "sandbox":
+            from sandbox import feedback
+
+            view["sandbox"] = feedback.overview(run)
+        return view
     if action == "ask":
         if req.get("external"):
             if req.get("scope") != "example":
@@ -145,6 +150,11 @@ def _session(action, req, run):
                 "text": answer,
                 "unverified": True,
             }
+        if req.get("scope") == "sandbox" and not req.get("focus"):
+            from sandbox import feedback
+
+            if reply := feedback.answer(run, req["question"]):
+                return reply
         return inspector.ask(run, req["question"], req.get("focus"))
     if action == "save_label":
         return labels.save(

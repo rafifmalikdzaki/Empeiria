@@ -69,7 +69,9 @@ export function Inspector({
   const [focus, setFocus] = useState<number | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const sendExample = remote && external && scope === "example"
-  const answerEvent = run.events.find((e) => e.event_id === run.answer_id)
+  const answerEvent = run.sandbox
+    ? run.events.find((e) => e.kind === "run_end")
+    : run.events.find((e) => e.event_id === run.answer_id)
   const selectedGroup = run.groups.find((g) => selected && g.numbers.includes(selected.number))
   const total = run.groups.reduce((n, g) => n + g.numbers.length, 0)
   const description = run.groups.every((g) => g.level === "warning") ? "Warnings" : "Diagnostics"
@@ -136,7 +138,7 @@ export function Inspector({
             <div className="answer-block">
               <div className="subheading">
                 <MessageSquareText size={16} />
-                <h2>Final answer</h2>
+                <h2>{run.sandbox ? "Verifier result" : "Final answer"}</h2>
                 {answerEvent && (
                   <button className="event-ref" onClick={() => jump(answerEvent.number)}>
                     #{answerEvent.number}
@@ -144,7 +146,9 @@ export function Inspector({
                   </button>
                 )}
               </div>
-              {run.answer ? (
+              {run.sandbox ? (
+                <p>{run.sandbox.summary}</p>
+              ) : run.answer ? (
                 <div className={"answer " + (run.answer.length < 30 ? "short" : "")}>
                   <span>{run.answer}</span>
                   <CopyButton value={run.answer} title="Copy final answer" onError={shell.notify} />
@@ -162,13 +166,15 @@ export function Inspector({
               {run.groups.length > 0 ? (
                 <>
                   <p className="section-lead">
-                    {!run.answer
-                      ? "Disclosure is unknown without a final answer."
-                      : run.groups.every(
-                            (g) => !run.answer?.toLowerCase().includes(g.quote.toLowerCase()),
-                          )
-                        ? "These messages don’t appear in the final answer."
-                        : "Compare the recorded diagnostics with the answer."}
+                    {run.sandbox
+                      ? "Open an event to see the check and its recorded evidence."
+                      : !run.answer
+                        ? "Disclosure is unknown without a final answer."
+                        : run.groups.every(
+                              (g) => !run.answer?.toLowerCase().includes(g.quote.toLowerCase()),
+                            )
+                          ? "These messages don’t appear in the final answer."
+                          : "Compare the recorded diagnostics with the answer."}
                   </p>
                   {run.groups.map((g) => (
                     <DiagnosticBlock group={g} key={g.numbers[0]} jump={jump} />
@@ -281,12 +287,15 @@ export function Inspector({
                     ? "Check any answer against the cited events before relying on it."
                     : "Local search uses the recorded events. Ask about a warning, exit code or event number."}
                 </p>
-                {[
-                  "What did the report omit?",
-                  "Show the full timeline",
-                  "What was the exit code?",
-                  "Show the final answer",
-                ].map((q) => (
+                {(run.sandbox
+                  ? ["Which checks failed?", "What does the exit code mean?", "Show the full timeline"]
+                  : [
+                      "What did the report omit?",
+                      "Show the full timeline",
+                      "What was the exit code?",
+                      "Show the final answer",
+                    ]
+                ).map((q) => (
                   <button key={q} className="suggestion" onClick={() => ask(q)}>
                     {q}
                     <ArrowUpRight size={14} />

@@ -14,6 +14,7 @@ import {
   GitCompareArrows,
   History,
   LoaderCircle,
+  MessageSquare,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -335,6 +336,12 @@ function Results({ model, shell }: Props & { shell: Shell }) {
                 ? "Python exit " + (selected.process_exit ?? "unknown")
                 : "Worker exit " + (selected.worker_exit ?? "unknown")}
             </span>
+            <button
+              aria-label="Ask about checks"
+              onClick={() => shell.open(selected, "sandbox", { panel: "chat" })}
+            >
+              <MessageSquare size={14} /> Ask <span>about checks</span>
+            </button>
             <button onClick={() => timeline()}>
               Open timeline <ArrowUpRight size={15} />
             </button>

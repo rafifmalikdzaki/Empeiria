@@ -202,3 +202,23 @@ test("keeps a failed check separate from a restored draft and resets its exit se
   await expect(page.getByLabel("Worker exit")).toHaveValue("1")
   await expect(page.getByText("Draft changed", { exact: true })).toHaveCount(0)
 })
+
+test("asks about the validator through the local composer and follows the original sample", async ({
+  page,
+}) => {
+  await openSandbox(page)
+  await button(page, "Run checks").click()
+  await button(page, "Ask about checks").click()
+  await expect(page.getByRole("heading", { name: "Ask about this run" })).toBeVisible()
+  const composer = page.getByRole("textbox", { name: "Ask about this run" })
+  await composer.fill("Why did the report fail with exit 0?")
+  await composer.press("Enter")
+  await expect(page.getByText(/simulated worker exit was 0/)).toBeVisible()
+  await expect(page.getByText(/verifier exited with code 1/)).toBeVisible()
+  await button(page, "Go to event 3").click()
+  await expect(page.getByText("Event details")).toBeVisible()
+  await page.getByRole("tab", { name: "Overview" }).click()
+  await expect(page.getByRole("heading", { name: "Verifier result" })).toBeVisible()
+  await expect(page.getByText("No final message was captured.")).toHaveCount(0)
+  await expect(page.getByText("Sample event 2", { exact: true }).first()).toBeVisible()
+})

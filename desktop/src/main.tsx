@@ -35,6 +35,8 @@ import {
   native,
   shorten,
   useRequest,
+  type Anchor,
+  type Destination,
   type Entry,
   type List,
   type Page,
@@ -68,7 +70,7 @@ function App() {
   const [scope, setScope] = useState<Scope>("personal")
   const [target, setTarget] = useState<Ref | null>(null)
   const [revision, setRevision] = useState(0)
-  const [anchor, setAnchor] = useState<{ id: string; seq: number } | null>(null)
+  const [anchor, setAnchor] = useState<Anchor | null>(null)
   const [modal, setModal] = useState<"sessions" | "import" | "profile" | "capture" | null>(null)
   const [search, setSearch] = useState("")
   const [offset, setOffset] = useState(0)
@@ -102,12 +104,12 @@ function App() {
   function refresh() {
     setRevision((r) => r + 1)
   }
-  function open(entry: Ref, name: Scope, event?: string) {
+  function open(entry: Ref, name: Scope, target?: Destination) {
     setScope(name)
     setTarget({ run_id: entry.run_id, agent: entry.agent })
     setModal(null)
     navigate("Sessions")
-    setAnchor(event ? { id: event, seq: Date.now() } : null)
+    setAnchor(target ? { target, seq: Date.now() } : null)
   }
   function changeScope(name: Scope) {
     setTarget(null)

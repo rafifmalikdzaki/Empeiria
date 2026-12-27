@@ -22,6 +22,7 @@ import {
   date,
   label,
   locations,
+  type Anchor,
   type Diagnostic,
   type Fault,
   type Level,
@@ -39,6 +40,8 @@ function titleFor(row: Row, group?: Diagnostic) {
   if (row.type === "run_start") return "Run started"
   if (row.type === "run_end") return row.summary.startsWith("exit ") ? "Process exited" : "Run ended"
   if (row.role === "final") return "Final answer"
+  if (row.stream === "fixture" && typeof row.data.fixture_event === "number")
+    return "Sample event " + row.data.fixture_event
   if (row.type === "message") return label(row.role || "message")
   if (row.data.usage || row.summary.startsWith('{"usage":')) return "Turn completed"
   if (row.stream === "stdout" && typeof row.data.text === "string") {
@@ -53,7 +56,7 @@ function titleFor(row: Row, group?: Diagnostic) {
   return label(row.type)
 }
 function preview(row: Row) {
-  const msg = row.summary.replace(/^(stderr|stdout|final) \| /, "")
+  const msg = row.summary.replace(/^(stderr|stdout|final|fixture) \| /, "")
   if (row.kind === "run_start" && Array.isArray(row.data.command))
     return row.data.command.slice(0, 4).join(" ")
   if (row.role === "final") return msg
@@ -220,7 +223,7 @@ export function Timeline({
   scope: Scope
   categories: string[]
   shell: Shell
-  anchor: { id: string; seq: number } | null
+  anchor: Anchor | null
   external: boolean
 }) {
   const start = run.events[0]?.time ?? null
@@ -320,8 +323,11 @@ export function Timeline({
     )
   }
   useEffect(() => {
-    if (anchor) {
-      const row = run.events.find((r) => r.event_id === anchor.id)
+    if (anchor && typeof anchor.target !== "string") {
+      setTab(anchor.target.panel)
+      setShowInspector(true)
+    } else if (anchor) {
+      const row = run.events.find((r) => r.event_id === anchor.target)
       if (row) jump(row.number)
     }
   }, [anchor])

@@ -115,10 +115,10 @@ def _record(case, payload):
             else {"boundary": "No verified outcome"}
         ),
     )
-    return _summary(case, runs.read(rid, agent))
+    return summary(case, runs.read(rid, agent))
 
 
-def _summary(case, run):
+def summary(case, run):
     """Reconcile the terminal exit with persisted checks on every history read."""
     start = run.rows[0]["data"]
     end = run.rows[-1]["data"]
@@ -181,7 +181,7 @@ def _history(case):
     ][:25]
     if not entries:
         return []
-    return [_summary(case, run) for run in runs.read_many(entries)]
+    return [summary(case, run) for run in runs.read_many(entries)]
 
 
 def dispatch(req):
