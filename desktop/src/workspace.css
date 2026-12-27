@@ -683,9 +683,6 @@ td:first-child {
     margin-top: 14px;
     padding-block: 25px 5px;
   }
-  .track {
-    height: 19px;
-  }
   .gridtick {
     top: 26px;
     bottom: 6px;
@@ -773,6 +770,10 @@ td:first-child {
     --end: 18px;
     margin-top: 15px;
   }
+  .track,
+  .mark {
+    height: 28px;
+  }
   .scale .track > span {
     font-size: 10.5px;
   }
@@ -780,8 +781,8 @@ td:first-child {
     font-size: 10px;
   }
   .line-grid {
-    grid-template-columns: 23px 90px minmax(0, 1fr);
-    padding-right: 24px;
+    grid-template-columns: 21px 84px minmax(0, 1fr);
+    padding-inline: 25px 27px;
   }
   .line time,
   .line-index {
@@ -822,10 +823,7 @@ td:first-child {
   }
   .mark-evidence {
     right: 2px;
-  }
-  .fold {
-    left: 0;
-    width: 15px;
+    opacity: 1;
   }
   .modal {
     padding: 20px 16px;

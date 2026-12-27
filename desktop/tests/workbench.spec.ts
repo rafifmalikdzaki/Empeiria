@@ -389,3 +389,52 @@ test("each external example prompt requires a visible opt-in after local replies
   await expect(page.getByText("Local evidence")).toHaveCount(2)
   expect(sends).toEqual([false, true, false])
 })
+
+test("fits timeline controls and keeps marker targets separate at small widths", async ({ page }) => {
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect
+      .poll(() =>
+        page.locator(".mark").evaluateAll((elements) => {
+          const boxes = elements.map((e) => e.getBoundingClientRect())
+          return (
+            boxes.length > 0 &&
+            boxes.every(
+              (a, i) =>
+                a.width >= 24 &&
+                a.height >= 24 &&
+                boxes
+                  .slice(i + 1)
+                  .every(
+                    (b) =>
+                      a.right <= b.left + 0.25 ||
+                      b.right <= a.left + 0.25 ||
+                      a.bottom <= b.top + 0.25 ||
+                      b.bottom <= a.top + 0.25,
+                  ),
+            )
+          )
+        }),
+      )
+      .toBe(true)
+    const invisible = await page
+      .locator(".trace-tools button")
+      .evaluateAll((elements) =>
+        elements
+          .filter((e) => e.getBoundingClientRect().right > innerWidth)
+          .map((e) => e.getAttribute("aria-label")),
+      )
+    expect(invisible, "all toolbar actions fit at " + width).toEqual([])
+    const targets = page.locator(".mark-evidence, .fold, .trace-bottom button")
+    expect(
+      await targets.evaluateAll((controls) =>
+        controls.every((c) => {
+          const r = c.getBoundingClientRect()
+          return r.left >= 0 && r.width >= 24 && r.height >= 24 && r.right <= innerWidth
+        }),
+      ),
+    ).toBe(true)
+  }
+  await page.getByRole("button", { name: "Locate event 4", exact: true }).click()
+  await expect(page.getByText("Event #4", { exact: true })).toBeVisible()
+})

@@ -115,36 +115,55 @@ export function Scale({
   const lanes = [...new Set(run.events.map(lane))]
   const ratio = (r: Row) =>
     timed ? ((r.time ?? start!) - start!) / span : (r.number - 1) / Math.max(1, run.events.length - 1)
-  const ticks = timed ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]
+  const guide = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const node = guide.current
+    if (!node) return
+    const measure = () => setWidth(node.getBoundingClientRect().width)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const tickCount = Math.min(
+    timed ? 6 : Math.min(5, run.events.length),
+    Math.max(2, Math.floor(width / 52) + 1),
+  )
+  const ticks = Array.from({ length: tickCount }, (_, i) => i / Math.max(tickCount - 1, 1))
   const [hover, setHover] = useState<Row | null>(null)
   const dot = hover || run.events.find((e) => e.number === selected)
   // Keep the activity strip bounded. Every event is still addressable in the list.
   const marks = useMemo(() => {
     const priority = { error: 3, warning: 2, ok: 1, info: 0 }
-    const bins = new Map<string, { row: Row; count: number }>()
+    type Mark = { row: Row; count: number }
+    const bins: Mark[] = []
+    const last = new Map<string, Mark>()
     for (const row of run.events) {
-      const key =
-        run.events.length <= 512
-          ? row.event_id
-          : lane(row) + ":" + Math.min(127, Math.floor(ratio(row) * 128))
-      const bin = bins.get(key)
-      if (!bin) bins.set(key, { row, count: 1 })
-      else {
+      const channel = lane(row)
+      const bin = last.get(channel)
+      // Keep the most severe event at its real time. A later representative
+      // can only increase the distance to the previous group.
+      if (!bin || (ratio(row) - ratio(bin.row)) * width >= 29) {
+        const next = { row, count: 1 }
+        bins.push(next)
+        last.set(channel, next)
+      } else {
         bin.count++
         if (priority[row.level] > priority[bin.row.level]) bin.row = row
       }
     }
-    return [...bins.values()]
-  }, [run, start, end])
+    return bins
+  }, [run, start, end, width])
   return (
     <div className="scale" aria-label="Activity by stream">
-      <div className="scale-guide">
+      <div className="scale-guide" ref={guide}>
         {ticks.map((n) => (
-          <div className="gridtick" key={n} style={{ left: (100 * n) / (ticks.length - 1) + "%" }}>
+          <div className="gridtick" key={n} style={{ left: 100 * n + "%" }}>
             <span>
               {timed
-                ? ((n / (ticks.length - 1)) * span).toFixed(span < 1 ? 2 : 1) + "s"
-                : "#" + (1 + Math.round((n / (ticks.length - 1)) * (run.events.length - 1)))}
+                ? (n * span).toFixed(span < 1 ? 2 : 1) + "s"
+                : "#" + (1 + Math.round(n * (run.events.length - 1)))}
             </span>
           </div>
         ))}
@@ -162,6 +181,7 @@ export function Scale({
                     "Locate event " + r.number + (count > 1 ? " in " + count + " nearby events" : "")
                   }
                   className={"mark " + r.level + (r.number === selected ? " chosen" : "")}
+                  data-count={count}
                   onMouseEnter={() => setHover(r)}
                   onMouseLeave={() => setHover(null)}
                   onBlur={() => setHover(null)}

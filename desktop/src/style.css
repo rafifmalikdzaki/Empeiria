@@ -649,7 +649,7 @@ main {
 }
 .gridtick span {
   font: 10.5px var(--mono);
-  color: #747f7b;
+  color: #53655e;
   position: absolute;
   top: -19px;
   left: -1px;
@@ -675,27 +675,39 @@ main {
   position: absolute;
   top: 50%;
   transform: translate(-50%, -50%);
-  height: 14px;
+  height: 24px;
+  width: 28px;
+  display: grid;
+  place-items: center;
+  color: #39826f;
+  background: transparent;
+  border-radius: 4px;
+}
+.mark::before {
+  content: "";
   width: 5px;
+  height: 14px;
   border-radius: 2px;
-  background: #539b88;
+  background: currentColor;
+}
+.mark:not([data-count="1"])::before {
+  width: 9px;
 }
 .mark.warning {
-  z-index: 1;
-  background: #d48d29;
+  color: #b56f0b;
+}
+.mark.warning::before {
   height: 16px;
 }
 .mark.error {
-  z-index: 2;
-  background: #c95e4a;
+  color: #bf4f3e;
 }
 .mark.ok {
-  background: var(--accent);
+  color: var(--accent);
 }
-.mark:hover,
-.mark:focus-visible,
-.mark.chosen {
-  z-index: 3;
+.mark:hover::before,
+.mark:focus-visible::before,
+.mark.chosen::before {
   box-shadow: 0 0 0 3px #115f4938;
 }
 .indicator {
@@ -846,7 +858,7 @@ main {
 .stream {
   font-family: var(--mono);
   font-size: 12px;
-  color: #6e7976;
+  color: #5e6c67;
   font-variant-numeric: tabular-nums;
 }
 .line-index {
@@ -921,8 +933,8 @@ main {
 }
 .mark-evidence,
 .fold {
-  width: 22px;
-  height: 26px;
+  width: 24px;
+  height: 32px;
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -947,7 +959,7 @@ main {
   color: var(--accent);
 }
 .fold {
-  left: calc(var(--pad) - 23px);
+  left: max(0px, calc(var(--pad) - 24px));
   color: var(--warn);
 }
 .trace-bottom {
@@ -961,6 +973,7 @@ main {
   gap: 9px;
 }
 .trace-bottom button {
+  min-height: 30px;
   gap: 5px;
   font-weight: 490;
 }
