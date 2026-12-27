@@ -278,3 +278,65 @@ test("the editor status line fits Python and the changes view in small desktop w
     expect(cursor!.x + cursor!.width + 6).toBeLessThanOrEqual(action!.x)
   }
 })
+
+test("round-trips a scratchpad setup as CLI JSON without running or persisting it", async ({ page }) => {
+  await openSandbox(page)
+  await button(page, "Scratchpad").click()
+  const sent: string[] = []
+  page.on("request", (request) => {
+    if (request.url().endsWith("/__example")) sent.push(request.postDataJSON().op)
+  })
+  const open = button(page, "Setup JSON")
+  await open.click()
+  const box = page.getByRole("textbox", { name: "Scratchpad setup" })
+  const apply = button(page, "Load into editor")
+  const init = JSON.parse(await box.inputValue())
+  expect(init.tests).toEqual([
+    [
+      [1, 2, 3],
+      [1, 2, 3],
+    ],
+    [5, 5],
+  ])
+  await expect(apply).toBeDisabled()
+  await box.fill('{"source":"secret-setup","tests":[[1]]}')
+  await apply.click()
+  await expect(page.getByRole("alert")).toContainText("Check the source")
+  await button(page, "Cancel").click()
+  await expect(code(page)).toContainText("def solve(value)")
+  await open.click()
+  const doc =
+    '{"source":"def solve(x):\\n    return x + 1","tests":[[9007199254740993,9007199254740994],[1.0,2.0]]}'
+  await box.fill(doc)
+  await page.keyboard.press("Control+Enter")
+  await apply.click()
+  await expect(open).toBeFocused()
+  await expect(code(page)).toContainText("return x + 1")
+  await expect(page.getByRole("textbox", { name: "Input 1", exact: true })).toHaveValue(
+    "9007199254740993",
+  )
+  await expect(page.getByRole("textbox", { name: "Input 2", exact: true })).toHaveValue("1.0")
+  await open.click()
+  await expect(box).toHaveValue(/9007199254740993/)
+  await expect(box).toHaveValue(/1\.0/)
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await button(page, "Copy setup").click()
+  await expect(button(page, "Copied")).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await box.inputValue())
+  await page.setViewportSize({ width: 340, height: 660 })
+  const dialog = page.getByRole("dialog")
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(page.getByText("No recorded checks yet.")).toBeVisible()
+  expect(
+    sent.filter((op) => op.startsWith("sandbox_") && !["sandbox_history", "sandbox_cases"].includes(op)),
+  ).toEqual(["sandbox_load", "sandbox_load"])
+  await page.setViewportSize({ width: 1440, height: 928 })
+  await page.reload()
+  await openSandbox(page)
+  await button(page, "Scratchpad").click()
+  await expect(code(page)).toContainText("def solve(value)")
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    "9007199254740993",
+  )
+})

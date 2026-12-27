@@ -192,6 +192,27 @@ def sandbox(driver, args, ledger):
     driver.click('button[aria-label="Run checks"]')
     driver.visible("2 of 2 passed", timeout=30)
     driver.visible("Different tests")
+    driver.button("Setup JSON")
+    driver.visible("Scratchpad setup")
+    exported = json.loads(driver.js("return document.querySelector('#sb-spec').value"))
+    assert exported["tests"][0] == ["scratch-only", "scratch-only"]
+    driver.fill(
+        "#sb-spec",
+        json.dumps(
+            {
+                "source": "def solve(items):\n    return sorted(items)",
+                "tests": [[[3, 1, 2], [1, 2, 3]]],
+            }
+        ),
+    )
+    driver.button("Load into editor")
+    driver.visible("return sorted(items)")
+    assert (
+        driver.js(
+            """return document.querySelector('input[aria-label="Input 1"]').value"""
+        )
+        == "[3,1,2]"
+    )
     traces = list((ledger / "study" / "sandbox" / "events").glob("*.jsonl"))
     assert len(traces) == 6
     endings = []

@@ -859,3 +859,37 @@ button.sb-check:hover {
     padding-inline: 6px;
   }
 }
+.sb-setup .sb-label {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.sb-setup label {
+  font-weight: 570;
+}
+.sb-setup .sb-label div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sb-setup textarea {
+  display: block;
+  width: 100%;
+  min-height: 175px;
+  height: 29dvh;
+  font: 13px/1.6 var(--mono);
+  padding: 14px 16px;
+  color: #ddf2eb;
+  background: #152925;
+  caret-color: white;
+  overflow-wrap: anywhere;
+}
+.sb-setup p {
+  margin: 8px 0 0;
+}
+.sb-setup [role="alert"] {
+  color: var(--warn);
+}

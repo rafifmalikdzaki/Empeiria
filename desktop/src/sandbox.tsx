@@ -22,7 +22,7 @@ import {
   ShieldCheck,
   Undo2,
 } from "lucide-react"
-import { at, date, native, type Shell } from "./api"
+import { api, at, date, native, type Shell } from "./api"
 import { CopyButton, IconButton, Modal, State } from "./ui"
 import { type Attempt, type Check as Finding, type SandboxState } from "./use-sandbox"
 import "./sandbox.css"
@@ -112,9 +112,110 @@ export function SandboxPrivacy({ model }: Props) {
   )
 }
 
+function Setup({ model, close, apply }: { model: SandboxState; close: () => void; apply: () => void }) {
+  // Preserve numeric literals. Parsing them here could silently round large integers.
+  const [initial] = useState(() => {
+    if (model.problem || model.invalid) return ""
+    const pairs = model.draft.tests.map((t) => "    [" + t.input.trim() + ", " + t.expected.trim() + "]")
+    return (
+      '{\n  "source": ' +
+      JSON.stringify(model.draft.source) +
+      ',\n  "tests": [\n' +
+      pairs.join(",\n") +
+      "\n  ]\n}"
+    )
+  })
+  const [text, setText] = useState(initial)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState("")
+  const size = new TextEncoder().encode(text).length
+  const active = useRef(true)
+  useEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+    }
+  }, [])
+  async function load() {
+    if (pending) return
+    setPending(true)
+    try {
+      const data = await api<Pick<SandboxState["draft"], "source" | "tests">>({
+        op: "sandbox_load",
+        scope: "sandbox",
+        spec: text,
+      })
+      if (!active.current) return
+      model.edit(data)
+      apply()
+    } catch {
+      if (active.current) {
+        setError(
+          "Check the source and supply one to six [input, expected] pairs. Your draft is unchanged.",
+        )
+        setPending(false)
+      }
+    }
+  }
+  return (
+    <Modal wide title="Scratchpad setup" onClose={close}>
+      <p>
+        Copy your code and tests for <code>scratch --spec</code>, or paste a setup to replace the current
+        draft. Loading never runs code. Keep private values off the clipboard.
+      </p>
+      <div className="sb-setup">
+        <div className="sb-label">
+          <label htmlFor="sb-spec">Source and test pairs</label>
+          <div>
+            {size.toLocaleString("en-US")} / 65,536 bytes
+            {!!text && <CopyButton value={text} title="Copy setup" onError={setError} />}
+          </div>
+        </div>
+        <textarea
+          id="sb-spec"
+          aria-label="Scratchpad setup"
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          value={text}
+          readOnly={pending}
+          placeholder="Paste a setup with source and tests"
+          onChange={(e) => {
+            setError("")
+            setText(e.target.value)
+          }}
+        />
+        {!initial && !text && <p>Fix the draft before copying a setup, or paste valid JSON here.</p>}
+        {(error || size > 65536) && (
+          <p role="alert">{size > 65536 ? "Use at most 65,536 bytes." : error}</p>
+        )}
+      </div>
+      <div className="modal-actions">
+        <button className="btn" onClick={close}>
+          Cancel
+        </button>
+        <button
+          className="btn primary"
+          onClick={() => void load()}
+          disabled={pending || size > 65536 || !text.trim() || initial === text}
+        >
+          {pending ? "Checking…" : "Load into editor"}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 function Editor({ model, shell }: Props & { shell: Shell }) {
   const item = model.item!
   const [tab, setTab] = useState("draft")
+  const [setup, setSetup] = useState(false)
+  const setupButton = useRef<HTMLButtonElement>(null)
+  function closeSetup() {
+    setSetup(false)
+    requestAnimationFrame(() => setupButton.current?.focus())
+  }
   const diff = tab === "changes"
   function replace(source: string, reset = false) {
     setTab("draft")
@@ -158,7 +259,9 @@ function Editor({ model, shell }: Props & { shell: Shell }) {
           <div className="sb-editor-foot">
             <span>{model.python ? "Python 3.12" : "JSON"}</span>
             {model.scratch ? (
-              <span className="sb-scratch-mode">Private draft</span>
+              <button ref={setupButton} disabled={model.running} onClick={() => setSetup(true)}>
+                <Braces size={14} /> Setup JSON
+              </button>
             ) : (
               <button
                 onClick={() => replace(item.solution)}
@@ -177,6 +280,16 @@ function Editor({ model, shell }: Props & { shell: Shell }) {
           </div>
         </Tabs.Content>
       </Tabs.Root>
+      {setup && (
+        <Setup
+          model={model}
+          close={closeSetup}
+          apply={() => {
+            setTab("draft")
+            closeSetup()
+          }}
+        />
+      )}
       {model.invalid && (
         <p role="alert" className="sb-warning">
           {model.invalid}

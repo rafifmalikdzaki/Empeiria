@@ -34,6 +34,8 @@ In **Scratchpad**, write `def solve(value):` and define one to six input and exp
 
 The host checks the result independently of the Python process exit. A boolean differs from an integer and an integer differs from a decimal. Object key order is ignored. The three bundled Python repairs have four fixed inputs each and accept booleans or integers between −9,999 and 9,999. A changed draft is marked until another run. Comparing different scratchpad tests displays **Different tests** in place of a score change.
 
+Choose **Setup JSON** to inspect your code and test pairs in the same format as `scratch --spec`. **Copy setup** sends the text to your system clipboard only when clicked. Paste a different setup into the panel and select **Load into editor** to replace the current draft. Loading validates the data and leaves execution to **Run checks**. A rejected setup leaves the draft intact.
+
 The [CodeMirror editor](https://github.com/codemirror/view) supports undo, search and a read-only [difference view](https://github.com/codemirror/merge). Press **Ctrl+F** inside the editor to search. **Reset draft** restores both the starter code and the initial test inputs or worker exit.
 
 ## Use the command line
