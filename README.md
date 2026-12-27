@@ -12,6 +12,8 @@ The screenshot uses the built-in example. All real recordings, reviewer labels, 
 
 **[First capture study](docs/capture.md)** · In 540 isolated attempts on generated Python transcripts, the issue tool and outside reviewer together matched 18 of 225 planted fault exposures and raised alarms on 25 of 45 clean attempts. The final report found 12 of 225 with no clean alarms. The combined method failed the study’s false-alarm limit.
 
+**[Harness transfer](docs/transfer.md)** · The first evaluation stopped after 672 of 1,080 planned attempts. The incomplete set remains closed and unscored.
+
 ## Try a repair in the sandbox
 
 Launch `empeiria --sandbox` or choose **Sandbox** in the app. Compare an agent's report with recorded events, try a Python repair or write a small function and up to six JSON tests in the scratchpad. Select a failed check to open its timeline. **Ask about checks** explains the outcome from the local evidence.
