@@ -1,6 +1,15 @@
 import * as Dialog from "@radix-ui/react-dialog"
 import { useEffect, useState, type ReactNode } from "react"
-import { Check, Copy, LoaderCircle, X, AlertCircle, type LucideIcon } from "lucide-react"
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  LoaderCircle,
+  X,
+  AlertCircle,
+  type LucideIcon,
+} from "lucide-react"
 import { message } from "./api"
 
 export function IconButton({
@@ -13,6 +22,41 @@ export function IconButton({
     <button className={"icon-button " + className} title={title} aria-label={title} {...props}>
       <Icon size={17} />
     </button>
+  )
+}
+
+export function Pages({
+  name,
+  offset,
+  total,
+  size,
+  move,
+}: {
+  name: string
+  offset: number
+  total: number
+  size: number
+  move: (offset: number) => void
+}) {
+  if (total <= size) return null
+  return (
+    <span className="page-controls">
+      <IconButton
+        title={"Previous " + name}
+        icon={ChevronLeft}
+        disabled={offset <= 0}
+        onClick={() => move(offset - size)}
+      />
+      <span aria-live="polite">
+        {offset + 1}–{Math.min(total, offset + size)}
+      </span>
+      <IconButton
+        title={"Next " + name}
+        icon={ChevronRight}
+        disabled={offset + size >= total}
+        onClick={() => move(offset + size)}
+      />
+    </span>
   )
 }
 

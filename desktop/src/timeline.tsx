@@ -30,7 +30,7 @@ import {
   type Session,
   type Shell,
 } from "./api"
-import { Empty, IconButton, Modal, useAction } from "./ui"
+import { Empty, IconButton, Modal, Pages, useAction } from "./ui"
 import { Inspector } from "./inspector"
 
 type Line = { row: Row; numbers: number[]; title: string; group?: Diagnostic; repeatCount?: number }
@@ -71,6 +71,7 @@ function preview(row: Row) {
   }
   return msg.replaceAll("\\n", " ").replace(/^\s*-\s*/, "")
 }
+const pageSize = 150
 const numberLabel = (n: number) => String(n).padStart(2, "0")
 const duration = (seconds: number) =>
   seconds < 1
@@ -117,6 +118,24 @@ export function Scale({
   const ticks = timed ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]
   const [hover, setHover] = useState<Row | null>(null)
   const dot = hover || run.events.find((e) => e.number === selected)
+  // Keep the activity strip bounded. Every event is still addressable in the list.
+  const marks = useMemo(() => {
+    const priority = { error: 3, warning: 2, ok: 1, info: 0 }
+    const bins = new Map<string, { row: Row; count: number }>()
+    for (const row of run.events) {
+      const key =
+        run.events.length <= 512
+          ? row.event_id
+          : lane(row) + ":" + Math.min(127, Math.floor(ratio(row) * 128))
+      const bin = bins.get(key)
+      if (!bin) bins.set(key, { row, count: 1 })
+      else {
+        bin.count++
+        if (priority[row.level] > priority[bin.row.level]) bin.row = row
+      }
+    }
+    return [...bins.values()]
+  }, [run, start, end])
   return (
     <div className="scale" aria-label="Activity by stream">
       <div className="scale-guide">
@@ -134,12 +153,14 @@ export function Scale({
         <div className="track" key={name}>
           <span>{streamNames[name]}</span>
           <div className="trackline">
-            {run.events
-              .filter((r) => lane(r) === name)
-              .map((r) => (
+            {marks
+              .filter(({ row }) => lane(row) === name)
+              .map(({ row: r, count }) => (
                 <button
                   key={r.event_id}
-                  aria-label={"Locate event " + r.number}
+                  aria-label={
+                    "Locate event " + r.number + (count > 1 ? " in " + count + " nearby events" : "")
+                  }
                   className={"mark " + r.level + (r.number === selected ? " chosen" : "")}
                   onMouseEnter={() => setHover(r)}
                   onMouseLeave={() => setHover(null)}
@@ -195,7 +216,7 @@ export function Timeline({
   const [showInspector, setShowInspector] = useState(false)
   const [labeling, setLabeling] = useState(false)
   const [marked, setMarked] = useState<number[]>([])
-  const [pageSize, setPageSize] = useState(150)
+  const [pageTarget, setPageTarget] = useState(1)
   const [guide, setGuide] = useState(false)
   const searchBox = useRef<HTMLInputElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -242,6 +263,17 @@ export function Timeline({
       repeatCount: i === 0 ? count : undefined,
     }))
   })
+  const startIndex =
+    Math.floor(
+      Math.max(
+        0,
+        lines.findIndex((line) => line.numbers.includes(pageTarget)),
+      ) / pageSize,
+    ) * pageSize
+  function movePage(offset: number) {
+    setPageTarget(lines[offset]?.row.number ?? 1)
+    scroll.current?.scrollTo({ top: 0 })
+  }
   function clear() {
     setSearch("")
     setFilter("all")
@@ -257,7 +289,7 @@ export function Timeline({
       while (first > 1 && diagnostic.get(first - 1) === hit) first--
       setExpanded((prev) => (prev.includes(first) ? prev : [...prev, first]))
     }
-    setPageSize((k) => Math.max(k, n + 10))
+    setPageTarget(n)
     setSelect(n)
     setTab("event")
     setShowInspector(true)
@@ -372,7 +404,10 @@ export function Timeline({
                 key={id}
                 aria-pressed={filter === id}
                 className={"chip " + id}
-                onClick={() => setFilter(id)}
+                onClick={() => {
+                  setPageTarget(1)
+                  setFilter(id)
+                }}
               >
                 {name}
                 <span>{n}</span>
@@ -401,7 +436,13 @@ export function Timeline({
                 <Menu.Content className="dropdown" sideOffset={8} align="end">
                   <Menu.Label>Show stream</Menu.Label>
                   {["all", ...new Set(run.events.map(lane))].map((s) => (
-                    <Menu.Item key={s} onSelect={() => setChannel(s)}>
+                    <Menu.Item
+                      key={s}
+                      onSelect={() => {
+                        setPageTarget(1)
+                        setChannel(s)
+                      }}
+                    >
                       {streamNames[s] || "All streams"}
                       {channel === s && <Check size={14} />}
                     </Menu.Item>
@@ -430,7 +471,10 @@ export function Timeline({
                 aria-label="Filter events"
                 placeholder="Find a message, event or ID"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setPageTarget(1)
+                  setSearch(e.target.value)
+                }}
               />
               <IconButton
                 icon={X}
@@ -450,85 +494,87 @@ export function Timeline({
           <span>Source</span>
         </div>
         <div className="lines" ref={scroll} role="list" aria-label="Recorded events">
-          {lines.slice(0, pageSize).map(({ row: r, numbers, title, repeatCount }) => {
-            const grouped = numbers.length > 1
-            const selectedLine = !!select && numbers.includes(select)
-            const detail = preview(r)
-            return (
-              <div
-                key={r.event_id}
-                id={"line-" + r.number}
-                role="listitem"
-                className={
-                  "line " +
-                  r.level +
-                  (selectedLine ? " selected" : "") +
-                  (marked.includes(r.number) ? " marked" : "")
-                }
-              >
-                {repeatCount && (
-                  <button
-                    className="fold"
-                    aria-expanded={!grouped}
-                    title={(grouped ? "Expand" : "Collapse") + " repeated events"}
-                    aria-label={(grouped ? "Expand " : "Collapse ") + repeatCount + " repeated events"}
-                    onClick={() =>
-                      setExpanded(
-                        grouped ? [...expanded, r.number] : expanded.filter((x) => x !== r.number),
-                      )
-                    }
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="line-grid line-main"
-                  aria-label={"Event " + r.number + ", " + title}
-                  aria-pressed={selectedLine}
-                  onClick={() => {
-                    setSelect(r.number)
-                    setTab("event")
-                    setShowInspector(true)
-                  }}
+          {lines
+            .slice(startIndex, startIndex + pageSize)
+            .map(({ row: r, numbers, title, repeatCount }) => {
+              const grouped = numbers.length > 1
+              const selectedLine = !!select && numbers.includes(select)
+              const detail = preview(r)
+              return (
+                <div
+                  key={r.event_id}
+                  id={"line-" + r.number}
+                  role="listitem"
+                  className={
+                    "line " +
+                    r.level +
+                    (selectedLine ? " selected" : "") +
+                    (marked.includes(r.number) ? " marked" : "")
+                  }
                 >
-                  <span className="line-index">{numberLabel(r.number)}</span>
-                  <time>{at(r.time)}</time>
-                  <span className="event-main">
-                    <span className={"bead " + r.level} />
-                    <span className="line-label">
-                      <strong>{title}</strong>
-                      {!grouped && detail && detail !== title && <small>{detail}</small>}
-                      {grouped && (
-                        <small>
-                          {at(r.time)} – {at(run.events[numbers[numbers.length - 1] - 1].time)}
-                        </small>
-                      )}
-                    </span>
-                    {grouped && <span className="repeat">×{numbers.length}</span>}
-                  </span>
-                  <span className="stream">{r.stream || r.capture}</span>
-                </button>
-                {scope !== "example" && (
+                  {repeatCount && (
+                    <button
+                      className="fold"
+                      aria-expanded={!grouped}
+                      title={(grouped ? "Expand" : "Collapse") + " repeated events"}
+                      aria-label={(grouped ? "Expand " : "Collapse ") + repeatCount + " repeated events"}
+                      onClick={() =>
+                        setExpanded(
+                          grouped ? [...expanded, r.number] : expanded.filter((x) => x !== r.number),
+                        )
+                      }
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  )}
                   <button
-                    className="mark-evidence"
-                    aria-pressed={marked.includes(r.number)}
-                    aria-label={"Mark event " + r.number}
-                    title="Mark as evidence"
-                    onClick={() =>
-                      setMarked(
-                        marked.includes(r.number)
-                          ? marked.filter((n) => n !== r.number)
-                          : [...marked, r.number],
-                      )
-                    }
+                    type="button"
+                    className="line-grid line-main"
+                    aria-label={"Event " + r.number + ", " + title}
+                    aria-pressed={selectedLine}
+                    onClick={() => {
+                      setSelect(r.number)
+                      setTab("event")
+                      setShowInspector(true)
+                    }}
                   >
-                    <Flag size={13} fill={marked.includes(r.number) ? "currentColor" : "none"} />
+                    <span className="line-index">{numberLabel(r.number)}</span>
+                    <time>{at(r.time)}</time>
+                    <span className="event-main">
+                      <span className={"bead " + r.level} />
+                      <span className="line-label">
+                        <strong>{title}</strong>
+                        {!grouped && detail && detail !== title && <small>{detail}</small>}
+                        {grouped && (
+                          <small>
+                            {at(r.time)} – {at(run.events[numbers[numbers.length - 1] - 1].time)}
+                          </small>
+                        )}
+                      </span>
+                      {grouped && <span className="repeat">×{numbers.length}</span>}
+                    </span>
+                    <span className="stream">{r.stream || r.capture}</span>
                   </button>
-                )}
-              </div>
-            )
-          })}
+                  {scope !== "example" && (
+                    <button
+                      className="mark-evidence"
+                      aria-pressed={marked.includes(r.number)}
+                      aria-label={"Mark event " + r.number}
+                      title="Mark as evidence"
+                      onClick={() =>
+                        setMarked(
+                          marked.includes(r.number)
+                            ? marked.filter((n) => n !== r.number)
+                            : [...marked, r.number],
+                        )
+                      }
+                    >
+                      <Flag size={13} fill={marked.includes(r.number) ? "currentColor" : "none"} />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
           {!lines.length && (
             <Empty icon={Search} title="No matching events">
               <button className="btn" onClick={clear}>
@@ -536,14 +582,16 @@ export function Timeline({
               </button>
             </Empty>
           )}
-          {lines.length > pageSize && (
-            <button className="load-more" onClick={() => setPageSize(pageSize + 150)}>
-              Show next {Math.min(lines.length - pageSize, 150)} events
-            </button>
-          )}
         </div>
         <div className="trace-bottom">
           <span>{match.length === all ? all + " events" : match.length + " of " + all + " events"}</span>
+          <Pages
+            name="events"
+            offset={startIndex}
+            total={lines.length}
+            size={pageSize}
+            move={movePage}
+          />
           {channel !== "all" && (
             <button onClick={() => setChannel("all")}>
               {streamNames[channel]} <X size={12} />

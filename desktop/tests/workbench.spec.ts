@@ -235,3 +235,65 @@ test("shows an evidence-bound trial without exposing a branch action in browser 
   await expect(page.getByText("Release safeguards")).toBeVisible()
   expect(starts).toBe(0)
 })
+
+test("browses beyond the first hundred sessions and resets paging for a search", async ({ page }) => {
+  await page.route("**/__example", async (route) => {
+    if (route.request().postDataJSON().op !== "list") return route.continue()
+    const runs = Array.from({ length: 251 }, (_, i) => ({
+      agent: "worker",
+      capture: "event",
+      run_id: "fixture-" + i,
+      modified: 1700000000 + i,
+    }))
+    await route.fulfill({
+      json: {
+        categories: [],
+        external: false,
+        runs: [{ agent: "example", capture: "event", run_id: "example", modified: 1700000300 }, ...runs],
+      },
+    })
+  })
+  await page.getByRole("button", { name: "Refresh data" }).click()
+  await page.keyboard.press("Control+k")
+  const modal = page.getByRole("dialog")
+  await modal.getByRole("button", { name: "Next sessions" }).click()
+  await expect(modal.getByText("fixture-154", { exact: true })).toBeVisible()
+  await modal.getByRole("button", { name: "Next sessions" }).click()
+  await expect(modal.getByText("fixture-250", { exact: true })).toBeVisible()
+  await modal.getByRole("button", { name: "Previous sessions" }).click()
+  await modal.getByRole("searchbox").fill("fixture-25")
+  await expect(modal.getByText("fixture-25", { exact: true })).toBeVisible()
+  await expect(modal.getByText("fixture-250", { exact: true })).toBeVisible()
+})
+
+test("jumps into a long ATIF session without mounting the whole event list", async ({ page }) => {
+  const payload = {
+    schema_version: "ATIF-v1.8",
+    session_id: "long",
+    agent: { name: "long-worker", version: "1" },
+    steps: Array.from({ length: 1200 }, (_, i) => ({
+      step_id: i + 1,
+      source: i % 2 ? "agent" : "user",
+      message: "Example step " + i,
+    })),
+  }
+  await page.getByRole("button", { name: "Import ATIF" }).click()
+  await page.locator("input[type=file]").setInputFiles({
+    name: "long.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(payload)),
+  })
+  await expect(page.getByText("1202 events").first()).toBeVisible()
+  await expect(page.getByRole("listitem")).toHaveCount(150)
+  expect(await page.locator(".mark").count()).toBeLessThan(600)
+  const composer = page.getByRole("textbox", { name: "Ask about this run" })
+  await composer.fill("Show events 1001–1003")
+  await composer.press("Enter")
+  await page.getByRole("button", { name: "Go to event 1002", exact: true }).click()
+  await expect(page.getByRole("button", { name: /Event 1002,/ })).toBeVisible()
+  await expect(page.getByRole("listitem")).toHaveCount(150)
+  await page.getByRole("button", { name: "Previous events" }).click()
+  await expect(page.getByRole("button", { name: /Event 751,/ })).toBeVisible()
+  await page.getByRole("button", { name: "Next events" }).click()
+  await expect(page.getByRole("button", { name: /Event 901,/ })).toBeVisible()
+})

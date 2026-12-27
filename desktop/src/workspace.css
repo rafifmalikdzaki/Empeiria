@@ -1028,3 +1028,28 @@ td:first-child {
     gap: 6px;
   }
 }
+.session-pages {
+  margin-top: 15px;
+  flex-wrap: wrap;
+}
+.page-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--muted);
+}
+.page-controls .icon-button {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  height: 28px;
+  width: 28px;
+}
+.trace-bottom:has(.page-controls) {
+  height: auto;
+  min-height: 41px;
+  flex-wrap: wrap;
+  row-gap: 5px;
+  padding-block: 6px;
+}

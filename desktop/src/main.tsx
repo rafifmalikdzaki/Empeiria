@@ -42,7 +42,7 @@ import {
   type Session,
   type Shell,
 } from "./api"
-import { CopyButton, Empty, IconButton, Modal, State, useAction } from "./ui"
+import { CopyButton, Empty, IconButton, Modal, Pages, State, useAction } from "./ui"
 import { Timeline } from "./timeline"
 import { Tools } from "./tools"
 import logo from "../app-icon.svg"
@@ -67,6 +67,7 @@ function App() {
   const [anchor, setAnchor] = useState<{ id: string; seq: number } | null>(null)
   const [modal, setModal] = useState<"sessions" | "import" | "profile" | "capture" | null>(null)
   const [search, setSearch] = useState("")
+  const [offset, setOffset] = useState(0)
   const [expanded, setExpanded] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [notice, setNotice] = useState("")
@@ -100,10 +101,12 @@ function App() {
     setTarget(null)
     setAnchor(null)
     setScope(name)
+    setOffset(0)
     setSearch("")
     navigate("Sessions")
   }
   function showSessions() {
+    setOffset(0)
     setSearch("")
     setModal("sessions")
   }
@@ -139,6 +142,7 @@ function App() {
   const matches = (list.data?.runs ?? []).filter((e) =>
     (e.agent + " " + e.run_id).toLowerCase().includes(search.trim().toLowerCase()),
   )
+  const start = offset >= matches.length ? 0 : offset
   const nav = (
     <>
       <div className="brand">
@@ -328,14 +332,17 @@ function App() {
                 placeholder="Agent or run ID"
                 aria-label="Search sessions"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setOffset(0)
+                  setSearch(e.target.value)
+                }}
               />
             </label>
           </div>
-          <div className="dialog-list">
+          <div className="dialog-list" key={start}>
             <State busy={list.busy} error={list.error} />
             {list.data && !matches.length && <p>No matching sessions in this collection.</p>}
-            {matches.slice(0, 100).map((entry: Entry) => (
+            {matches.slice(start, start + 100).map((entry: Entry) => (
               <button
                 className="browse-row"
                 key={entry.agent + entry.run_id}
@@ -352,9 +359,12 @@ function App() {
             ))}
           </div>
           {list.data && (
-            <p className="hint">
-              {Math.min(100, matches.length)} of {matches.length} matching runs · UTC
-            </p>
+            <div className="section-line session-pages">
+              <span className="hint">
+                {matches.length} matching {matches.length === 1 ? "run" : "runs"} · UTC
+              </span>
+              <Pages name="sessions" offset={start} total={matches.length} size={100} move={setOffset} />
+            </div>
           )}
         </Modal>
       )}
