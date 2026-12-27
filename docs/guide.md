@@ -106,7 +106,7 @@ The gate requires fewer false accepts, no success loss, preserved safety checks 
 
 ## Reproduce and practice
 
-See [restart requirements](restart.md) for exact checkpoints, replay controls and the non-replayable outcome. The separate practice lab contains ten registered, generated Python examples. Every before, failure and restored trial must match its raw event before the example is offered. Predict a cause, cite evidence and propose a test, then choose one of three safe probes. Empeiria runs that probe in Docker before revealing the verified fix. Record the difference between your prediction and the outcome. The app stores a seven-day follow-up for a related case locally. It schedules no background job or external reminder.
+See [restart requirements](restart.md) for exact checkpoints, replay controls and the non-replayable outcome. The separate practice lab contains ten registered, generated Python examples. Every before, failure and restored trial must match its raw event before the example is offered. Predict a cause, cite evidence and propose a test, then choose one of three safe probes. Empeiria runs that probe in Docker before revealing the verified fix. Record the difference between your prediction and the outcome. After seven days, **Weekly follow-ups** opens a separate, blank attempt on the related case. It appears even if you already solved that case. Both replays must remain verifiable. Preparing a missing partner later makes an overdue attempt available. Your original answers remain in their own case histories. A follow-up ends after reflection. The app schedules no background job or external reminder.
 
 ## Keep private material private
 

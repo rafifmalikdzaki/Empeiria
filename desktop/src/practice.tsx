@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import {
   ArrowLeft,
   CalendarClock,
@@ -18,7 +18,7 @@ type Case = {
   task: string
   step: "diagnose" | "test" | "reflect" | "complete"
   due_at: number | null
-  follow_up: string | null
+  review_of: string | null
 }
 type CaseDetail = Case & {
   fault_id: string
@@ -32,6 +32,39 @@ type CaseDetail = Case & {
   reflection?: string
 }
 const steps = { diagnose: "Diagnose", test: "Run a test", reflect: "Reflect", complete: "Complete" }
+function CaseList({
+  list,
+  title,
+  choose,
+}: {
+  list: Case[]
+  title: string
+  choose: (id: string) => void
+}) {
+  if (!list.length) return null
+  return (
+    <section aria-label={title} className="paper table-paper">
+      <div className="section-line table-title">
+        <h2>{title}</h2>
+        <span>
+          {list.filter((c) => c.step === "complete").length} of {list.length} complete
+        </span>
+      </div>
+      {list.map((c) => (
+        <button key={c.id} className="case-row" onClick={() => choose(c.id)}>
+          {c.review_of ? <CalendarClock size={17} /> : <Terminal size={17} />}
+          <span>
+            <strong>{c.title}</strong>
+            <small>{c.task}</small>
+          </span>
+          <span>{c.review_of && c.step === "diagnose" ? "Due" : steps[c.step]}</span>
+          <ChevronRight size={16} />
+        </button>
+      ))}
+    </section>
+  )
+}
+
 export function Practice({ shell }: { shell: Shell }) {
   const { who, revision, notify } = shell
   const scope = "lab"
@@ -56,15 +89,17 @@ export function Practice({ shell }: { shell: Shell }) {
     })
   }
   const list = cases.data ?? []
-  const due = useMemo(
-    () =>
-      new Set(
-        list
-          .filter((c) => c.follow_up && c.due_at && c.due_at * 1000 <= Date.now())
-          .map((c) => c.follow_up),
-      ),
-    [list],
-  )
+  const originals = list.filter((c) => !c.review_of)
+  const reviews = list.filter((c) => c.review_of)
+  const { data, refresh } = cases
+  useEffect(() => {
+    const now = Date.now()
+    const next = Math.min(...(data ?? []).map((c) => (c.due_at ?? 0) * 1000).filter((t) => t > now))
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(refresh, next - now + 1000)
+    return () => window.clearTimeout(timer)
+  }, [data, refresh])
+
   function prepare() {
     perform(async () => {
       const ids = await api<string[]>({ op: "case_ids", scope })
@@ -91,7 +126,7 @@ export function Practice({ shell }: { shell: Shell }) {
           }
         />
         <State {...cases} onRetry={cases.refresh} />
-        {list.length < 10 && (
+        {cases.data && originals.length < 10 && (
           <div className="paper">
             <Empty
               icon={GraduationCap}
@@ -111,31 +146,12 @@ export function Practice({ shell }: { shell: Shell }) {
             </Empty>
           </div>
         )}
-        {!!list.length && (
-          <section className="paper table-paper">
-            <div className="section-line table-title">
-              <h2>Replay-supported cases</h2>
-              <span>
-                {list.filter((c) => c.step === "complete").length} of {list.length} complete
-              </span>
-            </div>
-            {list.map((c) => (
-              <button key={c.id} className="case-row" onClick={() => choose(c.id)}>
-                <Terminal size={17} />
-                <span>
-                  <strong>{c.title}</strong>
-                  <small>{c.task}</small>
-                </span>
-                <span>{due.has(c.id) && c.step !== "complete" ? "Due today" : steps[c.step]}</span>
-                <ChevronRight size={16} />
-              </button>
-            ))}
-          </section>
-        )}
+        <CaseList list={reviews} title="Weekly follow-ups" choose={choose} />
+        <CaseList list={originals} title="Replay-supported cases" choose={choose} />
         {!!list.length && (
           <p className="hint">
-            These are generated Python examples. Repeated checks verify the behavior of each example, not
-            a learning outcome.
+            A week after each reflection, a related case opens with a blank diagnosis. Earlier answers
+            stay in the original cases.
           </p>
         )}
       </>
@@ -267,7 +283,7 @@ export function Practice({ shell }: { shell: Shell }) {
               {view.due_at && (
                 <div className="notice-row">
                   <CalendarClock size={16} />
-                  Repeat with a similar fault on {date(view.due_at)}.
+                  Repeat with a similar fault on {date(view.due_at)} UTC.
                 </div>
               )}
             </div>

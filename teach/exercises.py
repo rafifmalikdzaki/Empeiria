@@ -94,13 +94,6 @@ def missing():
     return [name for name in CASES if name not in verified]
 
 
-def _get(key):
-    data = _available().get(key)
-    if data is None:
-        raise ValueError("select a supported case")
-    return data, CASES[data["case"]]
-
-
 def _progress(key, who):
     item = labels.uid(key, labels.reviewer(who))
     return next(
@@ -115,14 +108,40 @@ def _progress(key, who):
     )
 
 
+def _slots(who):
+    """One original per verified fault, plus one fresh attempt per due pair."""
+    labels.reviewer(who)
+    available = _available()
+    by_name = {data["case"]: data for data in available.values()}
+    slots = {key: (data, None) for key, data in available.items()}
+    now = time.time()
+    for source, data in available.items():
+        previous = _progress(source, who)
+        due = previous.get("due_at")
+        target = by_name.get(CASES[data["case"]].related)
+        if previous["step"] == "complete" and due is not None and now >= due and target:
+            key = "repeat-" + labels.uid(source, target["fault_id"])
+            slots[key] = (target, source)
+    return slots
+
+
+def _get(key, who):
+    slot = _slots(who).get(key)
+    if slot is None:
+        raise ValueError("select a supported case")
+    data, source = slot
+    return data, CASES[data["case"]], source
+
+
 def list_cases(who):
     result = []
-    for key, data in _available().items():
+    for key, (data, source) in _slots(who).items():
         case = CASES[data["case"]]
         state = _progress(key, who)
         result.append(
             {
                 "id": key,
+                "review_of": source,
                 "title": case.title,
                 "task": case.task,
                 "step": state["step"],
@@ -134,7 +153,7 @@ def list_cases(who):
 
 
 def open_case(key, who):
-    data, case = _get(key)
+    data, case, source = _get(key, who)
     state = _progress(key, who)
     # Only public registered code and outputs are eligible. Do not show private trace context.
     run = runs.read(data["run_id"], "practice")
@@ -152,7 +171,8 @@ def open_case(key, who):
         "code": case.broken,
         "symptom": trial["output"],
         "event_id": event["event_id"],
-        "fault_id": key,
+        "fault_id": data["fault_id"],
+        "review_of": source,
         "step": state["step"],
     }
     if state["step"] != "diagnose":
@@ -177,14 +197,20 @@ def open_case(key, who):
 
 
 def _move(key, who, from_step, to_step, **fields):
-    _get(key)
+    data, _, source = _get(key, who)
     previous = _progress(key, who)
     if previous["step"] != from_step:
         raise ValueError("complete the current step first")
     journal.add(
         "answers",
         previous["record_id"],
-        {**previous, **fields, "step": to_step},
+        {
+            **previous,
+            **fields,
+            "fault_id": data["fault_id"],
+            "review_of": source,
+            "step": to_step,
+        },
         expected=previous["version"],
     )
     return open_case(key, who)
@@ -212,22 +238,24 @@ def probe(key, who, index):
         or not 0 <= index < 3
     ):
         raise ValueError("choose a test after submitting a diagnosis")
-    data, case = _get(key)
+    data, case, _ = _get(key, who)
     outcome = replay.execute(data["manifest"]["image"], case, "after", index)
     return _move(key, who, "test", "reflect", test={"index": index, **outcome})
 
 
 def reflect(key, who, reflection):
-    _, case = _get(key)
-    follow_up = next(
-        (k for k, d in _available().items() if d["case"] == case.related), None
-    )
+    _, case, source = _get(key, who)
+    follow_up = None
+    if source is None:
+        follow_up = next(
+            (k for k, d in _available().items() if d["case"] == case.related), None
+        )
     return _move(
         key,
         who,
         "reflect",
         "complete",
         reflection=_answer(reflection),
-        due_at=time.time() + 7 * 86400,
+        due_at=time.time() + 7 * 86400 if source is None else None,
         follow_up=follow_up,
     )

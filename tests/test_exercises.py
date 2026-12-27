@@ -112,3 +112,66 @@ class Exercises(PrivateHome):
         key = self.case("price")["fault_id"]
         exercises.submit(key, "me", "token=not-real", "event 2", "probe zero")
         self.assertNotIn("not-real", json.dumps(journal.latest("answers")))
+
+    def complete(self, key, when):
+        exercises.submit(key, "me", "proposed reason", "the output", "try the boundary")
+        with patch(
+            "diagnose.replay.execute",
+            return_value={
+                "exit_code": 1,
+                "process_exit": 0,
+                "output": "unexpected result",
+            },
+        ):
+            exercises.probe(key, "me", 0)
+        with patch("teach.exercises.time.time", return_value=when):
+            return exercises.reflect(key, "me", "observed the difference")
+
+    def test_due_attempt_starts_blind_even_if_related_case_already_done(self):
+        first = self.case("price")["fault_id"]
+        second = self.case("switch")["fault_id"]
+        start = 100_000
+        due = self.complete(first, start)["due_at"]
+        self.complete(second, start + 60)
+        with patch("teach.exercises.time.time", return_value=due):
+            self.assertEqual(len(exercises.list_cases("other")), 2)
+            reviews = [r for r in exercises.list_cases("me") if r.get("review_of")]
+            self.assertEqual(len(reviews), 1)
+            slot = reviews[0]["id"]
+            self.assertEqual(reviews[0]["review_of"], first)
+            self.assertEqual(reviews[0]["title"], CASES["switch"].title)
+            self.assertNotIn(slot, (first, second))
+            with self.assertRaises(ValueError):
+                exercises.open_case(slot, "other")
+            with patch("teach.exercises.time.time", return_value=due - 1):
+                self.assertEqual(len(exercises.list_cases("me")), 2)
+                with self.assertRaises(ValueError):
+                    exercises.submit(slot, "me", "cause", "evidence", "test")
+            fresh = exercises.open_case(slot, "me")
+            self.assertEqual(fresh["fault_id"], second)
+            self.assertEqual(fresh["step"], "diagnose")
+            for name in ("answer", "solution", "test", "reflection"):
+                self.assertNotIn(name, fresh)
+            done = self.complete(slot, due)
+            self.assertEqual(done["step"], "complete")
+            self.assertIsNone(done["due_at"])
+            self.assertIsNone(done["follow_up"])
+            self.assertEqual(exercises.open_case(second, "me")["due_at"], due + 60)
+            self.assertEqual(len(journal.latest("answers")), 3)
+            self.assertEqual(
+                sum(a["fault_id"] == second for a in journal.latest("answers")), 2
+            )
+        with patch("teach.exercises.time.time", return_value=due + 8 * 86400):
+            self.assertEqual(len(exercises.list_cases("me")), 4)
+
+    def test_due_case_can_be_prepared_later_and_requires_both_replays(self):
+        first = self.case("price")
+        completed = self.complete(first["fault_id"], 10)
+        with patch("teach.exercises.time.time", return_value=completed["due_at"]):
+            self.assertEqual(len(exercises.list_cases("me")), 1)
+            self.case("switch")
+            reviews = [r for r in exercises.list_cases("me") if r.get("review_of")]
+            self.assertEqual(len(reviews), 1)
+            journal.add("replays", first["fault_id"], dict(first, supported=False))
+            with self.assertRaises(ValueError):
+                exercises.open_case(reviews[0]["id"], "me")

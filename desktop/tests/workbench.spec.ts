@@ -297,3 +297,38 @@ test("jumps into a long ATIF session without mounting the whole event list", asy
   await page.getByRole("button", { name: "Next events" }).click()
   await expect(page.getByRole("button", { name: /Event 901,/ })).toBeVisible()
 })
+
+test("offers a fresh follow-up after both related exercises were completed", async ({ page }) => {
+  const done = { step: "complete", task: "Respect a saved choice", title: "Feature settings" }
+  const due = { ...done, id: "repeat-1", step: "diagnose", review_of: "price" }
+  await page.route("**/__example", async (route) => {
+    const q = route.request().postDataJSON()
+    if (q.op === "cases")
+      return route.fulfill({
+        json: [
+          { ...done, id: "price", title: "Price overrides", due_at: 900, follow_up: "switch" },
+          { ...done, id: "switch" },
+          due,
+        ],
+      })
+    if (q.op === "start_case" && q.key === due.id)
+      return route.fulfill({
+        json: {
+          ...due,
+          fault_id: "switch",
+          code: "return value or default",
+          symptom: "wrong value",
+          event_id: "123456789",
+        },
+      })
+    await route.continue()
+  })
+  await page.getByRole("button", { name: "Practice", exact: true }).click()
+  const group = page.getByRole("region", { name: "Weekly follow-ups" })
+  await expect(group.getByText("0 of 1 complete")).toBeVisible()
+  await expect(page.getByText("2 of 2 complete")).toBeVisible()
+  await group.getByRole("button", { name: /Feature settings/ }).click()
+  await expect(page.getByText("Make a prediction")).toBeVisible()
+  await expect(page.getByText("Verified fix")).toHaveCount(0)
+  await expect(page.getByText("Your prediction")).toHaveCount(0)
+})
