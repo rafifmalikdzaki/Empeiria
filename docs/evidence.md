@@ -24,6 +24,8 @@ python3 -B -m unittest -v
 python3 -B -m tests.smoke_transfer
 ```
 
+With Ruff already installed, run `ruff check .` and `ruff format --check .` from the source root. The project targets Python 3.9 so proposed changes must preserve support for that interpreter.
+
 The [sandbox](sandbox.md) provides six exercises and a scratchpad. Its report checks and disposable Python runs create separate local histories. They are excluded from the studies and the learner follow-up schedule.
 
 The optional [container verification](restart.md) and [native desktop test](desktop.md#verify-a-build) describe their additional prerequisites. The private capture audit requires the corresponding local recordings, keys and frozen controller. It independently matches each scheduled worker to a process trace, source transcript, supported flags and reviewer quotes.

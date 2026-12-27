@@ -52,8 +52,10 @@ Run these from `desktop/` after installing local project dependencies. The test 
 ```sh
 npm run build
 npm test
+node_modules/.bin/prettier --check 'src/**/*.{ts,tsx}' 'tests/*.ts' '*.ts'
 cd src-tauri
 cargo fmt -- --check
+cargo clippy --locked --offline --all-targets -- -D warnings
 cargo test --locked --offline
 ```
 

@@ -1,0 +1,2 @@
+# The recorder and bundled desktop engine support Python 3.9.
+target-version = "py39"
