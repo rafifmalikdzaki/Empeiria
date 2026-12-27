@@ -1,0 +1,7 @@
+[
+  {"hook_event_name":"PostToolUse","tool_name":"shell","tool_input":{"command":"true"},"tool_response":"Exit code: 0\n"},
+  {"hook_event_name":"PostToolUse","tool_name":"shell","tool_input":{"command":"false"},"tool_response":"Exit code: 2\ntoken=pretend-private"},
+  {"hook_event_name":"PostToolUse","tool_name":"apply_patch","tool_response":"Success. Updated the following files:\nM a.py"},
+  {"hook_event_name":"Stop","last_assistant_message":"Result"},
+  {"hook_event_name":"SessionEnd","reason":"interrupt"}
+]

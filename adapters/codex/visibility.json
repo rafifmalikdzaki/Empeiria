@@ -1,0 +1,17 @@
+{
+  "agent": "codex",
+  "checked_version": "0.180.0",
+  "capture": "hook",
+  "can_see": {
+    "tool_calls": true,
+    "tool_errors": true,
+    "file_changes": true,
+    "final_message": true,
+    "reasoning": false,
+    "subagents": false
+  },
+  "known_gaps": [
+    "Hosted tools, unobserved edits and unstructured tool statuses",
+    "Hooks do not establish process exit."
+  ]
+}

@@ -1,0 +1,4 @@
+[
+  {"type":"item.completed","item":{"type":"command_execution","command":"false","aggregated_output":"failed","exit_code":2}},
+  {"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"Result"}}
+]

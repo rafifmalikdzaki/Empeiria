@@ -55,11 +55,22 @@ def hook(agent, raw):
         raise ValueError("hook event has no session id")
     if name in TOOL:
         result = raw.get("tool_response", raw.get("tool_output", raw.get("error")))
-        write(
-            agent, run_id, "tool_result", tool_status(name, result), "hook", native=raw
-        )
+        from adapters import hook_fields
+
+        status = tool_status(name, result)
+        fields, changed = hook_fields(raw, status)
+        write(agent, run_id, "tool_result", status, "hook", **fields)
+        if changed:
+            write(agent, run_id, "file_change", "unknown", "hook", paths=changed)
     elif name in TURN:
-        write(agent, run_id, "message", "unknown", "hook", native=raw)
+        message = raw.get("last_assistant_message")
+        fields = {"native": raw}
+        if isinstance(message, str):
+            fields.update(
+                text=message,
+                role="assistant" if "subagent" in name.lower() else "final",
+            )
+        write(agent, run_id, "message", "unknown", "hook", **fields)
     elif name in END:
         write(agent, run_id, "run_end", "unknown", "hook", native=raw)
     else:

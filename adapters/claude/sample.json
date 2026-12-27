@@ -1,0 +1,7 @@
+[
+  {"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"true"},"tool_response":{"exit_code":0}},
+  {"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"false"},"error":"Exit code 2\ntoken=pretend-private"},
+  {"hook_event_name":"PostToolUse","tool_name":"Write","tool_response":{"type":"create","filePath":"a.py"}},
+  {"hook_event_name":"Stop","last_assistant_message":"Result"},
+  {"hook_event_name":"SessionEnd","reason":"interrupt"}
+]

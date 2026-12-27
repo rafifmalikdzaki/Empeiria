@@ -1,0 +1,17 @@
+{
+  "agent": "claude",
+  "checked_version": "2.1.353",
+  "capture": "hook",
+  "can_see": {
+    "tool_calls": true,
+    "tool_errors": true,
+    "file_changes": true,
+    "final_message": true,
+    "reasoning": false,
+    "subagents": false
+  },
+  "known_gaps": [
+    "Asynchronous hooks can end before delivery.",
+    "Unknown result objects and changes outside instrumented tools."
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "agent": "opencode",
+  "checked_version": "2.4.1",
+  "capture": "wrapper",
+  "can_see": {
+    "tool_calls": true,
+    "tool_errors": true,
+    "file_changes": false,
+    "final_message": true,
+    "reasoning": false,
+    "subagents": false
+  },
+  "known_gaps": [
+    "Only structured output of the run command.",
+    "No hook coverage, terminal-only actions or background edits."
+  ]
+}

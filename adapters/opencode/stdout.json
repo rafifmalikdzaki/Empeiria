@@ -1,0 +1,4 @@
+[
+  {"type":"tool_use","part":{"type":"tool","tool":"bash","state":{"status":"error","error":"failed"}}},
+  {"type":"text","part":{"text":"Result"}}
+]
