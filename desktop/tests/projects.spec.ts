@@ -499,3 +499,68 @@ test("labels measured steps, keeps both axes aligned, and compares worker scopes
   expect(spans[0]).toBeCloseTo(980 / 8750, 3)
   expect(spans[1]).toBeCloseTo(740 / 8750, 3)
 })
+
+test("tries an interactive read-only example without creating or mixing projects", async ({ page }) => {
+  const operations: string[] = []
+  page.on("request", (r) => {
+    if (r.url().endsWith("/__example")) {
+      const body = r.postDataJSON()
+      if (body.project === "example") {
+        expect(body.scope).toBe("example")
+        operations.push(body.op)
+      }
+    }
+  })
+  await open(page)
+  await create(page, "Real project")
+  await button(page, "Explore example").click()
+  await expect(title(page, "Inventory import")).toBeVisible()
+  await expect(page.getByText("Read-only example", { exact: true })).toBeVisible()
+  await expect(button(page, "Manage sessions")).toHaveCount(0)
+  await expect(button(page, "New section")).toHaveCount(0)
+  await tab(page, "Study").click()
+  await expect(button(page, "Save snapshot")).toHaveCount(0)
+  await tab(page, "Knowledge graph").click()
+  await expect(button(page, "Pin in new section")).toHaveCount(0)
+  await tab(page, "Usage").click()
+  await button(page, "Show usage events").click()
+  await expect(page.getByText("2 of 8 events")).toBeVisible()
+  await button(page, "Ask teacher").click()
+  await button(page, "What did the worker leave out?").click()
+  await expect(page.getByText("Try this", { exact: true })).toBeVisible()
+  await button(page, "Close teacher").click()
+  await button(page, "Search project evidence").click()
+  await page.getByLabel("Search this project").fill("source files")
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Open event 2/ })
+    .click()
+  await expect(page.getByText("Event details")).toBeVisible()
+  await button(page, "Back to project").click()
+  await expect(title(page, "Inventory import")).toBeVisible()
+  await button(page, "Exit example").click()
+  await expect(title(page, "Real project")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Open project Inventory import/ })).toHaveCount(0)
+  expect(operations).toEqual(
+    expect.arrayContaining(["project", "project_trajectory", "project_search", "project_ask"]),
+  )
+  expect(operations).not.toContain("project_create")
+})
+
+test("opens a read-only example in a fresh workspace and leaves the directory empty", async ({
+  page,
+}) => {
+  await page.route("**/__example", async (route) => {
+    const body = route.request().postDataJSON()
+    if (body.op === "projects") return route.fulfill({ json: { revision: "empty", projects: [] } })
+    return route.continue()
+  })
+  await page.goto("/?projects")
+  await expect(title(page, "Your projects")).toBeVisible()
+  await button(page, "Try the example project").click()
+  await expect(title(page, "Project summary")).toBeVisible()
+  await tab(page, "Usage").click()
+  await expect(page.getByText("40%", { exact: true })).toBeVisible()
+  await button(page, "Exit example").click()
+  await expect(title(page, "Your projects")).toBeVisible()
+})

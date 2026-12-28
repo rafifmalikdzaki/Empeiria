@@ -3,7 +3,7 @@ import { Search } from "lucide-react"
 import { api, shorten, useRequest } from "../api"
 import { Modal, State } from "../ui"
 import { EventButton, useProject } from "./context"
-import type { Evidence, View } from "./types"
+import { projectRef, type Evidence, type View } from "./types"
 
 export function useDebounced(value: string) {
   const [query, set] = useState(value)
@@ -38,7 +38,7 @@ export function useCitations(data: View, notify: (message: string) => void) {
           try {
             const result = await api<{ events: Evidence[] }>({
               op: "project_sources",
-              project: data.project.id,
+              ...projectRef(data.project),
               refs,
             })
             if (latest.current === data)
@@ -64,7 +64,7 @@ export function SearchProject({ close }: { close: () => void }) {
   const query = useDebounced(input.trim())
   const valid = /[\p{L}\p{N}]/u.test(query)
   const hits = useRequest<{ matches: Hit[] }>(
-    valid ? { op: "project_search", project: data.project.id, query, limit } : null,
+    valid ? { op: "project_search", ...projectRef(data.project), query, limit } : null,
     data.study.fingerprint,
   )
   return (

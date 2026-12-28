@@ -391,7 +391,7 @@ class Graph:
                 for attr in ("passed", "failed", "unknown", "recovered", "pairs"):
                     self.checks[key][attr] += check[attr]
 
-    def result(self):
+    def result(self, *, snapshots=None):
         from .project_study import overview
 
         nodes = [{**n, "refs": list(n["refs"])} for n in self.nodes.values()]
@@ -423,7 +423,7 @@ class Graph:
             "graph": graph,
             "study": {"fingerprint": fingerprint, "topics": topics, "checks": checks},
         }
-        return overview(view, self.topics)
+        return overview(view, self.topics, snapshots=snapshots)
 
 
 def build(directory, key):

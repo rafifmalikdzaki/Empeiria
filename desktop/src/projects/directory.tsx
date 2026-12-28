@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { ChevronRight, Folder, FolderGit2, Inbox, Search } from "lucide-react"
+import { ChevronRight, SquarePlay, Folder, FolderGit2, Inbox, Search } from "lucide-react"
 import { api, date, shorten, useRequest, type Shell } from "../api"
 import { CopyButton, IconButton, Modal, Pages, State } from "../ui"
 import { count, origin, type Members, type Project } from "./types"
@@ -48,6 +48,15 @@ export function ProjectDirectory({ model, close }: { model: ProjectsModel; close
           </button>
         ))}
       </div>
+      <button
+        className={"side-all pj-example" + (model.preview ? " is-active" : "")}
+        onClick={() => {
+          model.example(true)
+          close()
+        }}
+      >
+        <SquarePlay size={15} /> Explore example
+      </button>
       {model.items.length > 12 && (
         <button
           className="side-all"

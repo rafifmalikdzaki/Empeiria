@@ -4,7 +4,7 @@ export type Project = {
   id: string
   name: string
   recording_label: string | null
-  origin: "git" | "tag" | "manual" | "unassigned"
+  origin: "git" | "tag" | "manual" | "unassigned" | "example"
   sessions: number
   modified: number | null
   version: number
@@ -182,6 +182,7 @@ export const origins = {
   tag: "Project label",
   manual: "Local project",
   unassigned: "No project label",
+  example: "Read-only example",
 }
 export type Panel = {
   tab: Pane
@@ -206,4 +207,7 @@ export type TeacherUsage = {
 export const dayOf = (run: Run) => {
   const t = run.started ?? run.bounds?.[0]
   return t == null ? undefined : new Date(1000 * t).toISOString().slice(0, 10)
+}
+export function projectRef(project: Project) {
+  return { project: project.id, scope: project.origin === "example" ? ("example" as const) : undefined }
 }

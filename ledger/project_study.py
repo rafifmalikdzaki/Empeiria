@@ -156,7 +156,7 @@ def _summary(view, nodes, topics):
         }
 
 
-def overview(view, topic_sessions):
+def overview(view, topic_sessions, *, snapshots=None):
     study = view["study"]
     sessions = view["runs"]
     checks = study["checks"]
@@ -190,10 +190,10 @@ def overview(view, topic_sessions):
         "comparable": sum(t["comparable"] for t in topics),
     }
     view["summary"] = list(_summary(view, nodes, topic_sessions))
+    if snapshots is None:
+        snapshots = journal.rows("project_studies")
     study["snapshots"] = [
-        r
-        for r in journal.rows("project_studies")
-        if r["record_id"] == view["project"]["id"]
+        r for r in snapshots if r["record_id"] == view["project"]["id"]
     ]
     return view
 

@@ -227,7 +227,9 @@ def _dispatch(req, collection):
 
         return sessions.dispatch(req)
     if collection == "example" and action not in ("list", "inspect", "ask"):
-        raise ValueError("read-only example")
+        from ledger.projects import example
+
+        return example(req)
     if (
         collection == "personal"
         and isinstance(action, str)

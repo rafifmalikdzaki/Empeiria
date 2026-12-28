@@ -276,7 +276,7 @@ function Details({
           <MessageCircleQuestion size={15} />
           Explain this
         </button>
-        {data.project.id !== "unassigned" && (
+        {data.project.origin !== "example" && data.project.id !== "unassigned" && (
           <IconButton title="Pin in new section" icon={Pin} onClick={() => edit(undefined, focus.id)} />
         )}
         {run && (

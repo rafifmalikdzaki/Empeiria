@@ -18,7 +18,7 @@ import {
   PromptInputTextarea,
 } from "../components/prompt-kit/prompt-input"
 import { Sources, useProject } from "./context"
-import { count, type Reply, type TeacherUsage } from "./types"
+import { projectRef, count, type Reply, type TeacherUsage } from "./types"
 
 type Turn = {
   fingerprint: string
@@ -144,7 +144,7 @@ export function Teacher({
     try {
       const reply = await api<Reply>({
         op: "project_ask",
-        project: data.project.id,
+        ...projectRef(data.project),
         mode: turn.mode,
         question: turn.question,
         history: previous,

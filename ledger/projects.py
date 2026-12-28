@@ -360,31 +360,57 @@ def dispatch(req):
         with page_index.index(
             directory, req.get("project"), overview=overview
         ) as pages:
-            if action == "project_sources":
-                return pages.sources(req.get("refs"))
-            if action == "project_trajectory":
-                return pages.trajectory(req)
-            if action == "project_search":
-                return {
-                    "matches": pages.search(
-                        req.get("query"), req.get("run"), req.get("limit", 12)
-                    )
-                }
-            if action == "project_ask":
-                from teach import projects
-
-                return projects.ask(pages, req)
-            if action == "project_snapshot":
-                from . import project_study
-
-                return project_study.snapshot(pages.view, req)
-            from teach import local
-
-            from . import sections
-
-            sections.attach(pages.view)
-            if action in {"project_section", "project_archive"}:
-                return sections.save(pages.view, req)
-            pages.view["teacher"] = {"local_model": local.available()}
-            return pages.outline() if req.get("outline") is True else pages.complete()
+            return _respond(pages, req)
     raise ValueError("unknown project action")
+
+
+def example(req):
+    """Allow only non-mutating operations on the fixed inventory project."""
+    from . import page_index
+
+    if (
+        req.get("project") != "example"
+        or req.get("mode", "guide") != "guide"
+        or req["op"]
+        not in (
+            "project",
+            "project_sources",
+            "project_trajectory",
+            "project_search",
+            "project_ask",
+        )
+    ):
+        raise ValueError("read-only example")
+    with page_index.example() as pages:
+        return _respond(pages, req, preview=True)
+
+
+def _respond(pages, req, *, preview=False):
+    action = req["op"]
+    if action == "project_sources":
+        return pages.sources(req.get("refs"))
+    if action == "project_trajectory":
+        return pages.trajectory(req)
+    if action == "project_search":
+        return {
+            "matches": pages.search(
+                req.get("query"), req.get("run"), req.get("limit", 12)
+            )
+        }
+    if action == "project_ask":
+        from teach import projects
+
+        return projects.ask(pages, req)
+    if action == "project_snapshot":
+        from . import project_study
+
+        return project_study.snapshot(pages.view, req)
+    from teach import local
+
+    from . import sections
+
+    sections.attach(pages.view, saved=not preview)
+    if action in {"project_section", "project_archive"}:
+        return sections.save(pages.view, req)
+    pages.view["teacher"] = {"local_model": not preview and local.available()}
+    return pages.outline() if req.get("outline") is True else pages.complete()

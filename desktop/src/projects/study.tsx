@@ -15,7 +15,7 @@ import { Waterfall, ViewSwitch, UsageLine } from "../waterfall"
 import { Pages, State } from "../ui"
 import { EventButton, KindIcon, Sources, useProject } from "./context"
 import { CardHeading, NodeList, RunStatus } from "./overview"
-import { count, dayOf, type Panel, type Stats, type Evidence, type Topic } from "./types"
+import { projectRef, count, dayOf, type Panel, type Stats, type Evidence, type Topic } from "./types"
 
 const measures: [keyof Stats, string][] = [
   ["sessions", "Sessions"],
@@ -42,7 +42,7 @@ function Benchmarks() {
     try {
       await api({
         op: "project_snapshot",
-        project: data.project.id,
+        ...projectRef(data.project),
         version: latest?.version ?? 0,
         fingerprint,
       })
@@ -58,7 +58,7 @@ function Benchmarks() {
   return (
     <section className="pj-card pj-baseline">
       <CardHeading title="Project study" icon={GitCompare}>
-        {data.project.id !== "unassigned" && (
+        {data.project.origin !== "example" && data.project.id !== "unassigned" && (
           <button className="btn" disabled={pending || current || !data.stats.sessions} onClick={save}>
             <BookmarkPlus size={15} />
             Save snapshot
@@ -341,7 +341,7 @@ export function Trajectories({ panel }: { panel: Panel }) {
     run
       ? {
           op: "project_trajectory",
-          project: data.project.id,
+          ...projectRef(data.project),
           run: run.id,
           query: term,
           offset,

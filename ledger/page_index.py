@@ -369,6 +369,43 @@ class Pages:
 
 
 @contextmanager
+def example():
+    """Exercise the normal project graph and search using only in-memory fixture data."""
+    from collections import defaultdict
+
+    from faultbook import inspector
+
+    run = inspector.example()
+    project = {
+        "id": "example",
+        "name": "Inventory import",
+        "origin": "example",
+        "recording_label": None,
+        "sessions": 1,
+        "modified": run.rows[-1]["time"],
+        "version": 0,
+    }
+    member = {
+        "id": run.run_id,
+        "run_id": run.run_id,
+        "agent": run.agent,
+        "capture": run.capture,
+        "project": project["id"],
+        "manual": False,
+        "automatic": project["id"],
+        "modified": project["modified"],
+    }
+    with closing(_new()) as db:
+        graph = project_graph.Graph(
+            project,
+            annotations=defaultdict(list),
+            index_event=lambda event, extra: _insert(db, event, extra),
+        )
+        graph.add(member, run)
+        yield Pages(db, graph.result(snapshots=()), {run.run_id: "example"})
+
+
+@contextmanager
 def index(directory, key, *, overview=True):
     project = directory.get(key)
     stamp, versions = directory.versions(key)[key]

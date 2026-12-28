@@ -29,12 +29,12 @@ type Props = { model: ProjectsModel; shell: Shell }
 const tabId = (tab: Pane) => tab.replaceAll(" ", "-")
 
 export function Projects({ model, shell }: Props) {
-  const { list, project, items, current } = model
+  const { list, project, items, current, preview } = model
   const busy = list.busy || project.busy
   return (
     <div className="pj-space">
       <State error={list.error || project.error} busy={busy} onRetry={shell.refresh} />
-      {list.data && !items.length && (
+      {list.data && !items.length && !preview && (
         <div className="pj-first">
           <Empty icon={FolderGit2} title="Your projects">
             <p>
@@ -45,12 +45,15 @@ export function Projects({ model, shell }: Props) {
               <Plus size={15} />
               Create a project
             </button>
+            <button className="btn" onClick={() => model.example(true)}>
+              Try the example project
+            </button>
           </Empty>
           <CaptureHelp />
         </div>
       )}
-      {current && project.data && project.data.project.id === current.id && (
-        <Workspace key={current.id} data={project.data} model={model} shell={shell} />
+      {project.data && project.data.project.id === (preview ? "example" : current?.id) && (
+        <Workspace key={project.data.project.id} data={project.data} model={model} shell={shell} />
       )}
       <DirectoryDialogs model={model} shell={shell} />
     </div>
@@ -96,13 +99,14 @@ function Workspace({ data, model, shell }: Props & { data: View }) {
     [data],
   )
   const unassigned = project.id === "unassigned"
+  const readOnly = project.origin === "example"
   const ask = (id?: string) => setTeacher(id ?? "")
   const edit = (section?: Section, pin?: string) => setEditor({ section, pin })
   function open(event: Evidence) {
     const run = event && maps.runs.get(event.run)
     if (!run || !event) return
     model.setBack(true)
-    shell.open(run, "personal", event.event_id)
+    shell.open(run, readOnly ? "example" : "personal", event.event_id)
   }
   const parent = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -143,7 +147,7 @@ function Workspace({ data, model, shell }: Props & { data: View }) {
                   title="Switch project"
                   onClick={() => model.show("choose")}
                 />
-                {!unassigned && (
+                {!unassigned && !readOnly && (
                   <IconButton
                     icon={Settings2}
                     title="Project settings"
@@ -163,15 +167,17 @@ function Workspace({ data, model, shell }: Props & { data: View }) {
                 icon={Search}
                 onClick={() => showSearch(true)}
               />
-              <button
-                className="btn"
-                aria-label="Manage sessions"
-                title="Manage sessions"
-                onClick={() => model.show("sessions")}
-              >
-                <ArrowLeftRight size={15} />
-                <span>Manage sessions</span>
-              </button>
+              {!readOnly && (
+                <button
+                  className="btn"
+                  aria-label="Manage sessions"
+                  title="Manage sessions"
+                  onClick={() => model.show("sessions")}
+                >
+                  <ArrowLeftRight size={15} />
+                  <span>Manage sessions</span>
+                </button>
+              )}
               <button
                 className="btn primary"
                 aria-label="Ask teacher"
@@ -192,7 +198,7 @@ function Workspace({ data, model, shell }: Props & { data: View }) {
                 </Tabs.Trigger>
               ))}
             </Tabs.List>
-            {!unassigned && (
+            {!unassigned && !readOnly && (
               <button
                 className="text-button pj-new"
                 aria-label="New section"

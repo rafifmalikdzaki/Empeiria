@@ -295,6 +295,18 @@ def check(driver, args, ledger):
         driver.visible("Event details")
         driver.button("Back to project")
         driver.visible("Show recorded evidence")
+        if not args.trace:
+            driver.button("Explore example")
+            driver.visible("Read-only example")
+            driver.visible("Inventory import")
+            driver.project_tab("Usage")
+            driver.visible("Worker usage")
+            driver.visible("$0.006")
+            driver.button("Exit example")
+            driver.visible("Project summary")
+            assert not driver.js(
+                "return document.body.innerText.includes('Read-only example')"
+            )
         print(
             "Native projects, usage, graph, teacher, search and evidence links passed",
             flush=True,

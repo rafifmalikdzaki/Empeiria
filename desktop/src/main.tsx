@@ -376,7 +376,22 @@ function App() {
                 }}
               />
             )}
-            {onProjects ? (
+            {onProjects && projects.preview ? (
+              <button
+                className="btn"
+                onClick={() => {
+                  projects.example(false)
+                  if (scope === "example") {
+                    setScope("personal")
+                    setTarget(null)
+                    setAnchor(null)
+                  }
+                }}
+              >
+                <ArrowLeft size={15} />
+                Exit example
+              </button>
+            ) : onProjects ? (
               <button className="btn" aria-label="New project" onClick={() => projects.show("create")}>
                 <Plus size={15} />
                 New project

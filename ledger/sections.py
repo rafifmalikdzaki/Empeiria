@@ -34,14 +34,14 @@ def _rows(key):
     return rows
 
 
-def attach(view):
+def attach(view, *, saved=True):
     counts = Counter(n["kind"] for n in view["graph"]["nodes"])
     view["collections"] = [
         {"filter": kind, "title": title, "items": counts[kind]}
         for kind, title in surfaces.COLLECTIONS.items()
         if counts[kind]
     ]
-    view["sections"] = _rows(view["project"]["id"])
+    view["sections"] = _rows(view["project"]["id"]) if saved else []
     return view
 
 

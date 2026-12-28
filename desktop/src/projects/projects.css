@@ -999,3 +999,21 @@
     gap: 9px;
   }
 }
+.pj-side .pj-example {
+  display: flex;
+  justify-content: start;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-top: 6px;
+  min-height: 34px;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+.pj-example.is-active {
+  background: var(--pale);
+  border-radius: 7px;
+}
+.pj-first .btn + .btn {
+  margin-top: 8px;
+}
