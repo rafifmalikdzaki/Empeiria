@@ -13,6 +13,34 @@ from tests.support import PrivateHome
 
 
 class GeneratedWorkload(PrivateHome):
+    def test_token_comparison_uses_temporary_data_and_measured_runtime_counts(self):
+        from teach import local
+        from tests import bench_teacher
+
+        self.send("run_start", project="Residents", command=["marker-private"])
+        with patch.object(
+            local, "answer", side_effect=AssertionError("unexpected model call")
+        ):
+            samples = bench_teacher.collect()
+        self.assertEqual(len(samples["inputs"]), 5)
+        self.assertNotIn("marker-private", json.dumps(samples))
+        self.assertNotIn("cache_path", json.dumps(samples))
+        counts = {"prompt_tokens": 123, "completion_tokens": 55}
+        with (
+            patch.object(local, "configure") as setup,
+            patch.object(local, "answer", return_value=({}, counts)) as generate,
+        ):
+            result = bench_teacher.measure(samples, "/trusted/file.gguf")
+            self.assertEqual(result, [counts] * 5)
+            self.assertEqual(generate.call_count, 5)
+            setup.assert_called_once_with("/trusted/file.gguf")
+            with self.assertRaises(ValueError):
+                bench_teacher.measure(
+                    {**samples, "template": "other"}, "/trusted/file.gguf"
+                )
+        self.assertEqual(os.environ["FAULT_LEDGER_HOME"], str(self.home))
+        self.assertFalse((self.home / "review").exists())
+
     def test_benchmark_checks_citations_bytes_and_incremental_edits(self):
         from tests import bench_projects
 
