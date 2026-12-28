@@ -8,7 +8,6 @@ import {
   GitBranch,
   ListRestart,
   LockKeyhole,
-  RotateCcw,
   Search,
   SlidersHorizontal,
 } from "lucide-react"
@@ -130,7 +129,7 @@ type Edit = {
 export function Tools({ page, shell }: { page: Page; shell: Shell }) {
   return (
     <div className="page-scroll">
-      <div className="page-body">
+      <div className={page === "Studies" ? "page-body studies-page" : "page-body"}>
         {page === "Reviews" ? (
           <Reviews shell={shell} />
         ) : page === "Fault ledger" ? (
@@ -683,10 +682,12 @@ function Difference({ value, name }: { value: Pair; name: string }) {
 }
 
 function Studies({ shell }: Props) {
-  const query = useRequest<{ pilot: Study; capture: Study; transfer: TransferSummary }>(
-    { op: "studies" },
-    shell.revision,
-  )
+  const query = useRequest<{
+    pilot: Study
+    capture: Study
+    transfer: TransferSummary
+    comparison?: TransferSummary
+  }>({ op: "studies" }, shell.revision)
   const [filters, setFilters] = useState({ capture: "Overall", pilot: "Overall" })
   useEffect(() => {
     if (
@@ -700,19 +701,10 @@ function Studies({ shell }: Props) {
   }, [query.data, query.refresh])
   return (
     <>
-      <Heading
-        title="Studies"
-        sub="Compare patch selection and fault detection on generated work."
-        action={
-          <button className="btn" onClick={query.refresh}>
-            <RotateCcw size={14} />
-            Update
-          </button>
-        }
-      />
+      <Heading title="Studies" sub="Compare patch selection and fault detection on generated work." />
       <State {...query} onRetry={query.refresh} />
-      {query.data && query.data.transfer.status !== "planned" && (
-        <TransferPanel summary={query.data.transfer} />
+      {query.data && (query.data.comparison || query.data.transfer.status !== "planned") && (
+        <TransferPanel summary={query.data.transfer} comparison={query.data.comparison} />
       )}
       {query.data &&
         (["capture", "pilot"] as const).map((key, i) => {
@@ -860,7 +852,9 @@ function Studies({ shell }: Props) {
             </section>
           )
         })}
-      {query.data?.transfer.status === "planned" && <TransferPanel summary={query.data.transfer} />}
+      {query.data?.transfer.status === "planned" && !query.data.comparison && (
+        <TransferPanel summary={query.data.transfer} />
+      )}
       <div className="paper">
         <div className="section-line">
           <h2>Human retention</h2>

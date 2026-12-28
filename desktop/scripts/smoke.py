@@ -233,6 +233,15 @@ def sandbox(driver, args, ledger):
 
 
 def check(driver, args, ledger):
+    if args.start_in_studies:
+        driver.visible("Compare patch selection and fault detection", timeout=8)
+        driver.visible("Capture study")
+        driver.visible("Feasibility pilot")
+        assert not driver.js(
+            "return document.body.innerText.includes('Recent sessions')"
+        )
+        assert not (ledger / "study" / "transfer").exists()
+        driver.button("Sessions")
     if args.start_in_sandbox:
         driver.visible("Misquoted result", timeout=8)
         driver.visible("The quote does not appear in event 2.")
@@ -322,7 +331,13 @@ def check(driver, args, ledger):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument(
+    launch = parser.add_mutually_exclusive_group()
+    launch.add_argument(
+        "--start-in-studies",
+        action="store_true",
+        help="Verify the study dashboard opens without a session list",
+    )
+    launch.add_argument(
         "--start-in-sandbox",
         action="store_true",
         help="Verify direct launch without executing a draft",
@@ -412,6 +427,9 @@ def main():
                     return False
 
             driver.wait(started)
+            flags = ["--sandbox"] if args.start_in_sandbox else []
+            if args.start_in_studies:
+                flags = ["--studies"]
             result = driver.call(
                 "/session",
                 {
@@ -419,7 +437,7 @@ def main():
                         "alwaysMatch": {
                             "tauri:options": {
                                 "application": str(args.binary.resolve(strict=True)),
-                                "args": ["--sandbox"] if args.start_in_sandbox else [],
+                                "args": flags,
                             }
                         }
                     }

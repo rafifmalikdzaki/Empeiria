@@ -66,9 +66,11 @@ const links: { name: Page; icon: typeof Activity }[] = [
 ]
 const demo: Ref = { agent: "example", run_id: "example" }
 function App() {
-  const [page, setPage] = useState<Page>(() =>
-    "__EMPEIRIA_SANDBOX__" in window && window.__EMPEIRIA_SANDBOX__ === true ? "Sandbox" : "Sessions",
-  )
+  const [page, setPage] = useState<Page>(() => {
+    if ("__EMPEIRIA_SANDBOX__" in window && window.__EMPEIRIA_SANDBOX__ === true) return "Sandbox"
+    if ("__EMPEIRIA_STUDIES__" in window && window.__EMPEIRIA_STUDIES__ === true) return "Studies"
+    return "Sessions"
+  })
   const [scope, setScope] = useState<Scope>("personal")
   const [target, setTarget] = useState<Ref | null>(null)
   const [revision, setRevision] = useState(0)
@@ -81,8 +83,9 @@ function App() {
   const [notice, setNotice] = useState("")
   const [who, setWho] = useState(() => localStorage.getItem("reviewer") || "reader")
   const [alias, setAlias] = useState(who)
+  const showRecent = page !== "Sandbox" && page !== "Studies"
   const list = useRequest<List>(
-    page === "Sandbox" && modal !== "sessions" ? null : { op: "list", scope },
+    showRecent || modal === "sessions" ? { op: "list", scope } : null,
     revision,
   )
   const personalEmpty = scope === "personal" && list.data?.runs.length === 0
@@ -195,42 +198,44 @@ function App() {
           }}
         />
       ) : (
-        <div className="side-group">
-          <div className="side-head">
-            <span>Recent sessions</span>
-            <IconButton icon={Search} title="Find session (Ctrl+K)" onClick={showSessions} />
+        showRecent && (
+          <div className="side-group">
+            <div className="side-head">
+              <span>Recent sessions</span>
+              <IconButton icon={Search} title="Find session (Ctrl+K)" onClick={showSessions} />
+            </div>
+            <div className="recent">
+              {(list.data?.runs ?? []).slice(0, 5).map((entry) => (
+                <button
+                  key={entry.agent + entry.run_id}
+                  className={
+                    "recent-entry " +
+                    (onSessions && ref?.run_id === entry.run_id && ref.agent === entry.agent
+                      ? "active"
+                      : "")
+                  }
+                  onClick={() => open(entry, scope)}
+                >
+                  <Terminal size={15} />
+                  <span>
+                    <strong>{entry.agent}</strong>
+                    <small>{shorten(entry.run_id)}</small>
+                  </span>
+                  <ChevronRight className="point" size={14} />
+                </button>
+              ))}
+              {personalEmpty && (
+                <button className="recent-entry active" onClick={() => navigate("Sessions")}>
+                  <Terminal size={16} />
+                  <span>Example session</span>
+                </button>
+              )}
+            </div>
+            <button className="side-all" onClick={showSessions}>
+              Browse sessions <span>Ctrl K</span>
+            </button>
           </div>
-          <div className="recent">
-            {(list.data?.runs ?? []).slice(0, 5).map((entry) => (
-              <button
-                key={entry.agent + entry.run_id}
-                className={
-                  "recent-entry " +
-                  (onSessions && ref?.run_id === entry.run_id && ref.agent === entry.agent
-                    ? "active"
-                    : "")
-                }
-                onClick={() => open(entry, scope)}
-              >
-                <Terminal size={15} />
-                <span>
-                  <strong>{entry.agent}</strong>
-                  <small>{shorten(entry.run_id)}</small>
-                </span>
-                <ChevronRight className="point" size={14} />
-              </button>
-            ))}
-            {personalEmpty && (
-              <button className="recent-entry active" onClick={() => navigate("Sessions")}>
-                <Terminal size={16} />
-                <span>Example session</span>
-              </button>
-            )}
-          </div>
-          <button className="side-all" onClick={showSessions}>
-            Browse sessions <span>Ctrl K</span>
-          </button>
-        </div>
+        )
       )}
       <div className="side-end">
         <button className="side-link" onClick={() => setModal("capture")}>
@@ -298,21 +303,30 @@ function App() {
             )}
           </div>
           <div className="top-actions">
-            <IconButton
-              icon={RefreshCw}
-              title="Refresh data"
-              className={list.busy ? "spin" : ""}
-              onClick={() => {
-                refresh()
-                setNotice("Refreshing local evidence")
-              }}
-            />
+            {page === "Studies" ? (
+              <button className="btn" onClick={refresh}>
+                <RefreshCw size={14} />
+                Update
+              </button>
+            ) : (
+              <IconButton
+                icon={RefreshCw}
+                title="Refresh data"
+                className={list.busy ? "spin" : ""}
+                onClick={() => {
+                  refresh()
+                  setNotice("Refreshing local evidence")
+                }}
+              />
+            )}
             {page === "Sandbox" ? (
               <SandboxPrivacy model={sandbox} />
             ) : (
-              <button className="btn secondary import" onClick={() => setModal("import")}>
-                <Import size={15} /> Import<span> ATIF</span>
-              </button>
+              showRecent && (
+                <button className="btn secondary import" onClick={() => setModal("import")}>
+                  <Import size={15} /> Import<span> ATIF</span>
+                </button>
+              )
             )}
           </div>
         </header>

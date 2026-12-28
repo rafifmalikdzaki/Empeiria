@@ -67,14 +67,14 @@ const points = (v: number) => {
 }
 const limits = ([low, high]: number[]) => points(low) + " to " + points(high) + " pp"
 
-function Comparison({ value, worker }: { value: Pair; worker: string }) {
-  const { estimate, interval } = value
+function Comparison({ rows, worker }: { rows: Scores; worker: string }) {
+  const { estimate, interval } = rows.full_vs_reported
   const direction =
     interval[0] <= 0 && interval[1] >= 0
       ? "The interval includes zero."
       : estimate > 0
-        ? "The full ledger had a higher pass rate."
-        : "Reported only had a higher pass rate."
+        ? "The interval favors the full ledger."
+        : "The interval favors reported only."
   return (
     <div role="status" className="tr-effect" aria-atomic>
       <div>
@@ -92,8 +92,7 @@ function Comparison({ value, worker }: { value: Pair; worker: string }) {
         <span>95% interval · {limits(interval)}</span>
       </div>
       <p>
-        {estimate === 0 ? "Both policies passed the same number of attempts. " : ""}
-        {direction}
+        {rows.full.passed}/{rows.full.n} vs {rows.reported.passed}/{rows.reported.n} passed. {direction}
       </p>
     </div>
   )
@@ -209,17 +208,23 @@ function Results({ rows }: { rows: Scores }) {
   )
 }
 
-function Finished({ summary }: { summary: Completed }) {
+function Finished({ summary, excluded }: { summary: Completed; excluded?: number }) {
   const [worker, setWorker] = useState("C")
   const rows = worker === "Overall" ? summary.overall : summary.by_worker[worker]
   return (
     <>
-      <p className="muted">
-        {summary.projects} generated projects · {count(summary.attempts)} attempts ·{" "}
-        {count(summary.verified_sample_count)} verified worker runs
-      </p>
       <div className="tr-selector">
-        <label htmlFor="tr-worker">Patch selection</label>
+        <div>
+          <p>
+            {summary.projects} generated projects · {count(summary.attempts)} attempts ·{" "}
+            {count(summary.verified_sample_count)} verified worker runs
+          </p>
+          {excluded !== undefined && (
+            <p className="tr-excluded">
+              Stopped workspace evaluation · {count(excluded)} attempts excluded
+            </p>
+          )}
+        </div>
         <select
           id="tr-worker"
           aria-label="Transfer breakdown"
@@ -232,7 +237,7 @@ function Finished({ summary }: { summary: Completed }) {
           <option value="Overall">All workers</option>
         </select>
       </div>
-      <Comparison worker={worker} value={rows.full_vs_reported} />
+      <Comparison worker={worker} rows={rows} />
       <Effects rows={rows} />
       <Results rows={rows} />
       <details>
@@ -280,15 +285,43 @@ function Finished({ summary }: { summary: Completed }) {
   )
 }
 
-export function TransferPanel({ summary }: { summary: TransferSummary }) {
+export function TransferPanel({
+  summary: workspace,
+  comparison,
+}: {
+  summary: TransferSummary
+  comparison?: TransferSummary
+}) {
+  const [choice, setChoice] = useState<"workspace" | "saved" | null>(null)
+  const showSaved = Boolean(
+    comparison &&
+    (choice === "saved" || (choice === null && !workspace.complete && comparison.complete)),
+  )
+  const summary = showSaved && comparison ? comparison : workspace
   return (
     <section className="paper study transfer">
-      <div className="section-line">
-        <h2>Harness transfer</h2>
-        <span>{titles[summary.status]}</span>
+      <div className="tr-heading">
+        <div className="section-line">
+          <h2>Harness transfer</h2>
+          <span>{titles[summary.status]}</span>
+        </div>
+        {comparison && (
+          <div className="tr-sources" role="group" aria-label="Evaluation source">
+            <button aria-pressed={!showSaved} onClick={() => setChoice("workspace")}>
+              This workspace
+            </button>
+            <button aria-pressed={showSaved} onClick={() => setChoice("saved")}>
+              Saved comparison
+            </button>
+          </div>
+        )}
       </div>
       {summary.complete ? (
-        <Finished summary={summary} />
+        <Finished
+          key={showSaved ? "saved" : "workspace"}
+          summary={summary}
+          excluded={showSaved && workspace.status === "aborted" ? workspace.attempts : undefined}
+        />
       ) : summary.status === "inconsistent" ? (
         <p role="alert">
           The completion record could not be reconciled. Scores remain hidden. Keep the original files

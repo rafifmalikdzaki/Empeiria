@@ -49,12 +49,12 @@ function completed() {
     verdict: "Positive paired difference on the held-out worker for these generated tasks.",
   }
 }
-async function visit(page: Page, transfer: object) {
+async function visit(page: Page, transfer: object, comparison?: object) {
   await page.setExtraHTTPHeaders({ "X-Example-Workspace": randomUUID() })
   await page.route("**/__example", async (route) => {
     if (route.request().postDataJSON().op !== "studies") return route.continue()
     const empty = { complete: false, attempts: 0 }
-    return route.fulfill({ json: { pilot: empty, capture: empty, transfer } })
+    return route.fulfill({ json: { pilot: empty, capture: empty, transfer, comparison } })
   })
   await page.goto("/")
   if ((page.viewportSize()?.width ?? 1440) < 600) {
@@ -159,4 +159,56 @@ test("leaves stopped evaluations unscored and tells the operator to preserve the
   await expect(panel.getByRole("table")).toHaveCount(0)
   await expect(panel.getByRole("figure")).toHaveCount(0)
   await expect(panel.getByRole("button")).toHaveCount(0)
+})
+
+test("keeps the verified comparison separate from stopped local attempts", async ({ page }) => {
+  const stopped = { complete: false, status: "aborted", attempts: 456 }
+  const panel = await visit(page, stopped, completed())
+  const copy = panel.getByRole("button", { name: "Saved comparison" })
+  const local = panel.getByRole("button", { name: "This workspace" })
+  await expect(copy).toHaveAttribute("aria-pressed", "true")
+  await expect(panel.getByText(/1,080 attempts/)).toBeVisible()
+  await expect(panel.getByText(/456 attempts excluded/)).toBeVisible()
+  await expect(panel.getByRole("status")).toContainText("+16.7 pp")
+  await panel.getByLabel("Transfer breakdown").selectOption("Overall")
+  await expect(panel.getByRole("status")).toContainText("+4.6 pp")
+  await local.focus()
+  await page.keyboard.press("Enter")
+  await expect(local).toHaveAttribute("aria-pressed", "true")
+  await expect(panel.getByText("456 of 1,080 attempts")).toBeVisible()
+  await expect(panel.getByRole("table")).toHaveCount(0)
+  await expect(panel.getByRole("figure")).toHaveCount(0)
+  await copy.click()
+  await expect(panel.getByRole("status")).toContainText("+16.7 pp")
+  await page.setViewportSize({ width: 350, height: 810 })
+  await expect(local).toBeVisible()
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+})
+
+test("shows both primary pass counts and all five outcomes on the default desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1420, height: 916 })
+  const panel = await visit(page, { complete: false, status: "aborted", attempts: 456 }, completed())
+  await expect(panel.getByRole("row", { name: /Extra sampling/ })).toBeInViewport({
+    ratio: 0.99,
+    timeout: 2500,
+  })
+  const contrast = panel.getByRole("status")
+  await expect(contrast).toContainText("48/72")
+  await expect(contrast).toContainText("36/72")
+  await panel.getByLabel("Transfer breakdown").selectOption("Overall")
+  await expect(contrast).toContainText("118/216")
+  await expect(contrast).toContainText("108/216")
+  await expect(page.getByRole("button", { name: "Refresh data" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Update", exact: true })).toHaveCount(1)
+})
+
+test("keeps a damaged saved comparison from hiding the workspace evaluation", async ({ page }) => {
+  const broken = { complete: false, status: "inconsistent", attempts: 0 }
+  const panel = await visit(page, completed(), broken)
+  await expect(panel.getByRole("status")).toContainText("+16.7 pp")
+  await panel.getByRole("button", { name: "Saved comparison" }).click()
+  await expect(panel.getByRole("alert")).toContainText("could not be reconciled")
+  await expect(panel.getByRole("table")).toHaveCount(0)
+  await panel.getByRole("button", { name: "This workspace" }).click()
+  await expect(panel.getByRole("status")).toContainText("+16.7 pp")
 })
