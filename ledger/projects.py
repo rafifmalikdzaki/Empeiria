@@ -228,6 +228,22 @@ class Directory:
         return {"version": row["version"], "moved": len(changes["sessions"])}
 
 
+def register_checkout():
+    """CLI only. The working directory is never taken from a request."""
+    from faultbook.capture import _git
+
+    key, name, origin = project_id.identify(
+        project_id.checkout(_git("rev-parse", "--show-toplevel"))
+    )
+    if origin != "git":
+        raise ValueError("no identifiable local checkout")
+    directory = Directory()
+    if key not in directory.projects:
+        journal.add("projects", key, {"name": name, "origin": origin}, expected=0)
+        directory = Directory()
+    return directory.get(key)
+
+
 def dispatch(req):
     action = req["op"]
     directory = Directory()

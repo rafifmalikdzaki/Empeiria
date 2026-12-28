@@ -57,6 +57,38 @@ class ProjectCapture(PrivateHome):
         self.assertNotEqual(a["checkout_id"], c["checkout_id"])
         self.assertNotIn(str(self.root), json.dumps(first.rows))
 
+    def test_register_checkout_before_starting_capture(self):
+        repo = self.checkout("registration")
+
+        def register(cwd):
+            return subprocess.run(
+                [sys.executable, "-B", str(ROOT / "empeiria.py"), "project-here"],
+                cwd=cwd,
+                capture_output=True,
+                check=False,
+                timeout=6,
+            )
+
+        self.assertEqual(register(self.root).returncode, 2)
+        self.assertFalse(self.home.exists())
+        result = register(repo)
+        self.assertEqual(result.returncode, 0)
+        first = json.loads(result.stdout)
+        self.assertEqual(first["name"], "Calendar")
+        self.assertEqual(first["sessions"], 0)
+        self.wrap(repo)
+        second = json.loads(register(repo / "lib").stdout)
+        self.assertEqual(second["id"], first["id"])
+        self.assertEqual(second["sessions"], 1)
+        self.assertEqual(second["version"], 1)
+        self.assertNotIn(
+            str(repo), (self.home / "review" / "projects.jsonl").read_text()
+        )
+        from faultbook.workbench import dispatch
+
+        with self.assertRaises(ValueError):
+            dispatch({"op": "project_here", "path": str(repo)})
+
     def test_explicit_label_overrides_checkout_and_survives_atif(self):
         run = self.wrap(self.checkout("code"), "--project", "Calendar mobile")
         data = run.rows[0]["data"]

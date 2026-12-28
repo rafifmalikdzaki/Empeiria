@@ -18,6 +18,10 @@ def main():
         sub.add_argument("--agent", required=True)
         sub.add_argument("--run", required=True)
     commands.add_parser("request", help="workbench request on stdin")
+    commands.add_parser(
+        "project-here",
+        help="register the current Git checkout before its first recording",
+    )
     commands.add_parser("projects", help="list local projects and their identifiers")
     commands.add_parser(
         "project", help="view a project overview and evidence graph"
@@ -116,7 +120,11 @@ def main():
 
             sys.stdout.write(exchange.render(runs.read(args.run_id, args.agent)))
             return 0
-        if args.command == "report_issue":
+        if args.command == "project-here":
+            from ledger.projects import register_checkout
+
+            result = register_checkout()
+        elif args.command == "report_issue":
             result = flags.report(
                 args.agent, args.run, parse(bounded_read(sys.stdin.buffer))
             )
