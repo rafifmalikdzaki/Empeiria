@@ -61,6 +61,7 @@ function display(row, update = true) {
     ) {
       record.scrollIntoView({ block: "nearest" });
     }
+    row.scrollIntoView({ block: "nearest" });
   }
 }
 function navigate() {
@@ -68,6 +69,7 @@ function navigate() {
   if (row) {
     display(row, false);
     one(".viewer").scrollIntoView({ block: "center" });
+    row.scrollIntoView({ block: "nearest" });
     one("#excerpt").scrollIntoView({ block: "nearest" });
   } else if (location.hash === "#run" || !location.hash) {
     display(rows[1], false);
