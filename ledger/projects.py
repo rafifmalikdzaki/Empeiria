@@ -261,13 +261,25 @@ def dispatch(req):
         return directory.name(req, action == "project_create")
     if action == "project_move":
         return directory.move(req)
-    if action in {"project", "project_snapshot", "project_section", "project_archive"}:
+    if action in {
+        "project",
+        "project_snapshot",
+        "project_section",
+        "project_archive",
+        "project_ask",
+    }:
+        from teach import local, projects
+
         from . import project_graph, project_study, sections
 
-        view = sections.attach(project_graph.build(directory, req.get("project")))
+        view = project_graph.build(directory, req.get("project"))
+        if action == "project_ask":
+            return projects.ask(view, req)
         if action == "project_snapshot":
             return project_study.snapshot(view, req)
+        sections.attach(view)
         if action in {"project_section", "project_archive"}:
             return sections.save(view, req)
+        view["teacher"] = {"local_model": local.available()}
         return view
     raise ValueError("unknown project action")

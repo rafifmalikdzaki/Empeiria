@@ -28,6 +28,7 @@ def _name(table):
         "project_members",
         "project_studies",
         "sections",
+        "teacher_settings",
     }:
         raise ValueError("unknown collection")
     return table + ".jsonl"

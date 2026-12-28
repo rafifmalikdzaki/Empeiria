@@ -18,6 +18,16 @@ def main():
         sub.add_argument("--agent", required=True)
         sub.add_argument("--run", required=True)
     commands.add_parser("request", help="workbench request on stdin")
+    teacher = commands.add_parser(
+        "enable-teacher", help="use local GGUF weights with the offline teacher"
+    )
+    teacher.add_argument("path")
+    teacher.add_argument("--cpu", action="store_true")
+    commands.add_parser("disable-teacher", help="switch to the built-in evidence guide")
+    ask = commands.add_parser("project_ask", help="ask a question about one project")
+    ask.add_argument("project")
+    ask.add_argument("question")
+    ask.add_argument("--mode", choices=["guide", "model"], default="guide")
     commands.add_parser(
         "project-catalog", help="print the local A2UI catalog"
     ).add_argument("--example", action="store_true")
@@ -128,7 +138,15 @@ def main():
 
             sys.stdout.write(exchange.render(runs.read(args.run_id, args.agent)))
             return 0
-        if args.command == "project-catalog":
+        if args.command in {"enable-teacher", "disable-teacher"}:
+            from teach import local
+
+            result = (
+                local.configure(args.path, args.cpu)
+                if args.command == "enable-teacher"
+                else local.configure()
+            )
+        elif args.command == "project-catalog":
             result = dispatch({"op": "project_catalog"})[
                 "example" if args.example else "catalog"
             ]
