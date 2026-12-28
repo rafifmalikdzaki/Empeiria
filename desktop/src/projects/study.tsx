@@ -10,12 +10,21 @@ import {
   TriangleAlert,
 } from "lucide-react"
 import { useDebounced } from "./sources"
-import { api, at, date, label, shorten, useRequest } from "../api"
+import { api, at, date, label, useRequest } from "../api"
 import { Waterfall, ViewSwitch, UsageLine } from "../waterfall"
 import { Pages, State } from "../ui"
 import { EventButton, KindIcon, Sources, useProject } from "./context"
 import { CardHeading, NodeList, RunStatus } from "./overview"
-import { projectRef, count, dayOf, type Panel, type Stats, type Evidence, type Topic } from "./types"
+import {
+  projectRef,
+  count,
+  dayOf,
+  sessionLabel,
+  type Panel,
+  type Stats,
+  type Evidence,
+  type Topic,
+} from "./types"
 
 const measures: [keyof Stats, string][] = [
   ["sessions", "Sessions"],
@@ -391,7 +400,7 @@ export function Trajectories({ panel }: { panel: Panel }) {
       >
         {runs.map((r) => (
           <option key={r.id} value={r.id}>
-            {date(r.started)} · {r.agent} · {shorten(r.run_id)} · {r.label}
+            {date(r.started)} · {sessionLabel(r)} · {r.label}
           </option>
         ))}
       </select>

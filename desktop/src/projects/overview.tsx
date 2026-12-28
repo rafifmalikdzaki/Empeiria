@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpenText,
+  ChartNoAxesGantt,
   ChevronRight,
   CircleCheck,
   FileStack,
@@ -14,10 +15,10 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react"
-import { date, shorten } from "../api"
+import { date } from "../api"
 import { EventButton, KindIcon, Sources, useProject } from "./context"
 import { GraphPreview } from "./graph"
-import { count, dayOf, type Entity, type Run } from "./types"
+import { count, dayOf, sessionLabel, type Entity, type Run } from "./types"
 
 export function CardHeading({
   title,
@@ -234,7 +235,7 @@ export function Recent() {
           <span className="pj-run-title">
             <strong>{run.label}</strong>
             <small>
-              {run.agent} · {shorten(run.run_id)} · {date(run.started)}
+              {sessionLabel(run)} · {date(run.started)}
             </small>
           </span>
           <small>{count(run.events, "event")}</small>
@@ -313,7 +314,6 @@ function ActivityChart() {
   }
   const latest = Array.from(days.keys()).sort().at(-1)
   const end = latest ? Date.parse(latest) : 0
-  const max = Array.from(days.values()).reduce((m, n) => Math.max(m, n), 1)
   const shown = hover ?? latest
   const lastSunday = end + ((7 - new Date(end).getUTCDay()) % 7) * dayLength
   const start = lastSunday - (16 * 7 - 1) * dayLength
@@ -324,6 +324,10 @@ function ActivityChart() {
     return { time, day, n, caption: date(time / 1000) + " · " + count(n, "session") }
   })
   const total = cells.reduce((n, c) => n + c.n, 0)
+  const max = Math.max(1, ...cells.map((c) => c.n))
+  const months = cells.filter((c, i) => c.time <= end && (i === 0 || c.day.endsWith("-01")))
+  const week = (time: number) => Math.floor((time - start) / (7 * dayLength))
+  if (months.length > 1 && week(months[1].time) < 3) months.shift()
   return (
     <section className="pj-card activity-card">
       <CardHeading title="Activity" icon={Activity}>
@@ -336,6 +340,13 @@ function ActivityChart() {
         <p className="pj-blank">No recorded dates for these sessions.</p>
       ) : (
         <>
+          <div className="activity-months" aria-hidden="true">
+            {months.map(({ time, day }) => (
+              <span key={day} style={{ gridColumn: Math.min(week(time) + 1, 15) }}>
+                {new Date(time).toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}
+              </span>
+            ))}
+          </div>
           <div className="activity-main">
             <div className="activity-labels" aria-hidden="true">
               <span>Mon</span>
@@ -383,11 +394,13 @@ function ActivityChart() {
 }
 
 function RecentChanges() {
-  const { data, nodes, go } = useProject()
+  const { data, nodes, go, events, runs } = useProject()
   const changes = data.runs
     .flatMap((r) => r.changes ?? [])
     .sort((a, b) => (b.time ?? -Infinity) - (a.time ?? -Infinity))
   const files = Array.from(new Set(changes.map((c) => c.node))).slice(0, 4)
+  const edit = files.length === 1 ? events.get(changes[0].ref) : undefined
+  const run = edit && runs.get(edit.run)
   return (
     <section className="pj-card change-card">
       <CardHeading icon={FilePenLine} title="Recent changes">
@@ -415,6 +428,24 @@ function RecentChanges() {
           </div>
         )
       })}
+      {edit && run && (
+        <div className="change-context">
+          <div>
+            <span>Session with this edit</span>
+            <RunStatus run={run} />
+          </div>
+          <p>
+            {count(run.events, "event")} · {count(run.warnings, "warning")} ·{" "}
+            {count(run.errors, "error")}
+          </p>
+          <button
+            className="pj-link"
+            onClick={() => go({ tab: "Trajectories", run: run.id, event: edit.number, waterfall: true })}
+          >
+            <ChartNoAxesGantt size={15} /> View edit in waterfall
+          </button>
+        </div>
+      )}
     </section>
   )
 }

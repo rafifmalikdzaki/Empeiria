@@ -14,7 +14,15 @@ import {
   Wrench,
 } from "lucide-react"
 import { shorten, type Shell } from "../api"
-import type { Entity, Evidence, Panel, Run, Section, View } from "./types"
+import {
+  sessionLabel,
+  type Entity,
+  type Evidence,
+  type Panel,
+  type Run,
+  type Section,
+  type View,
+} from "./types"
 
 type Workspace = {
   data: View
@@ -76,7 +84,7 @@ export function EventButton({
   }, [request, id, ev])
   const run = ev && runs.get(ev.run)
   if (!ev || !run) return null
-  const name = `Open event ${ev.number} in ${run.agent} · ${shorten(run.run_id)}`
+  const name = `Open event ${ev.number} in ${sessionLabel(run)}`
   return (
     <button
       className={className ?? "pj-ref"}
@@ -142,10 +150,8 @@ export function EventList({ refs, waterfall }: { refs: string[]; waterfall?: boo
         const button = (
           <EventButton id={id} className="pj-source" key={id}>
             <span className={`pj-num lvl-${e.level}`}>#{e.number}</span>
-            <span>
-              <small>
-                {run.agent} · {shorten(run.run_id)}
-              </small>
+            <span className="pj-source-copy">
+              <small>{sessionLabel(run)}</small>
               <span>{e.summary}</span>
             </span>
           </EventButton>

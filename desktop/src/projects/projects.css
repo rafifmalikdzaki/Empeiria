@@ -846,8 +846,17 @@
   gap: 10px;
 }
 .activity-main {
-  margin: 16px 0 11px;
+  margin: 5px 0 10px;
   align-items: stretch;
+}
+.activity-months {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 3px;
+  margin: 12px 0 0 35px;
+  font-size: 11px;
+  color: var(--pj-sub);
+  white-space: nowrap;
 }
 .activity-labels,
 .activity-weeks {
@@ -936,6 +945,24 @@
   color: var(--pj-sub);
   font-size: 12px;
 }
+.change-context {
+  margin-top: 10px;
+  border-top: 1px solid var(--fine);
+  padding-top: 14px;
+  font-size: 13px;
+}
+.change-context > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-weight: 550;
+}
+.change-context p {
+  margin: 6px 0 10px;
+  color: var(--pj-sub);
+}
 .pj-records {
   margin-top: 16px;
   border-block: 1px solid var(--fine);
@@ -974,6 +1001,10 @@
   .activity-main {
     gap: 5px;
   }
+  .activity-months {
+    margin-left: 29px;
+    column-gap: 2px;
+  }
   .activity-labels {
     font-size: 10.5px;
   }
@@ -997,6 +1028,24 @@
   }
   .pj-heading {
     gap: 9px;
+  }
+}
+@media (max-width: 560px) {
+  .pj-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    flex: 1;
+    justify-content: space-between;
+    padding: 0;
+    gap: 0 6px;
+  }
+  .pj-tabs button {
+    justify-content: center;
+    min-height: 35px;
+    font-size: clamp(12px, 3.4vw, 13px);
+  }
+  .pj-tabbar {
+    align-items: start;
   }
 }
 .pj-side .pj-example {

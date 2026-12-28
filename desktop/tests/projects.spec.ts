@@ -418,6 +418,17 @@ test("explores activity, file changes and source context without losing the proj
   await open(page)
   await expect(title(page, "Activity")).toBeVisible()
   await expect(title(page, "Recent changes")).toBeVisible()
+  await expect(page.locator(".activity-months")).toContainText("Dec")
+  await page.setViewportSize({ width: 320, height: 700 })
+  const pages = page.getByRole("tablist", { name: "Project pages" })
+  expect(await pages.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+  for (const month of await page.locator(".activity-months span").all()) {
+    expect(await month.evaluate((e) => e.getBoundingClientRect().height)).toBeLessThan(20)
+  }
+  await page.setViewportSize({ width: 1280, height: 820 })
+  await button(page, "View edit in waterfall").click()
+  await expect(page.getByRole("button", { name: /^Event 5\b/ })).toHaveAttribute("aria-expanded", "true")
+  await tab(page, "Overview").click()
   await page.getByRole("button", { name: /View activity .*1 session/ }).click()
   await expect(tab(page, "Trajectories")).toHaveAttribute("aria-selected", "true")
   await tab(page, "Overview").click()
@@ -425,6 +436,13 @@ test("explores activity, file changes and source context without losing the proj
   await expect(title(page, "importer.py")).toBeVisible()
   await button(page, "Show recorded evidence").click()
   await expect(page.locator(".pj-inspect .pj-source").first()).toBeVisible()
+  const source = page.locator(".pj-inspect .pj-source").first()
+  expect(
+    await source.evaluate((e) => {
+      const meta = e.querySelector("small")!
+      return meta.nextElementSibling!.getBoundingClientRect().top >= meta.getBoundingClientRect().bottom
+    }),
+  ).toBe(true)
   await button(page, "Open waterfall at event 5").click()
   await expect(page.getByRole("button", { name: /^Event 5\b/ })).toHaveAttribute("aria-expanded", "true")
 })
@@ -523,6 +541,7 @@ test("tries an interactive read-only example without creating or mixing projects
   await tab(page, "Knowledge graph").click()
   await expect(button(page, "Pin in new section")).toHaveCount(0)
   await tab(page, "Usage").click()
+  await expect(page.locator(".us-bar").first()).not.toContainText("example · example")
   await button(page, "Show usage events").click()
   await expect(page.getByText("2 of 8 events")).toBeVisible()
   await button(page, "Ask teacher").click()

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Search } from "lucide-react"
-import { api, shorten, useRequest } from "../api"
+import { api, useRequest } from "../api"
 import { Modal, State } from "../ui"
 import { EventButton, useProject } from "./context"
-import { projectRef, type Evidence, type View } from "./types"
+import { projectRef, sessionLabel, type Evidence, type View } from "./types"
 
 export function useDebounced(value: string) {
   const [query, set] = useState(value)
@@ -97,9 +97,9 @@ export function SearchProject({ close }: { close: () => void }) {
               run && (
                 <EventButton key={e.id} id={e.id} row={e} className="pj-source">
                   <span className={`pj-num lvl-${e.level}`}>#{e.number}</span>
-                  <span>
+                  <span className="pj-source-copy">
                     <small>
-                      {run.agent} · {shorten(run.run_id)} · {e.kind.replaceAll("_", " ")}
+                      {sessionLabel(run)} · {e.kind.replaceAll("_", " ")}
                     </small>
                     <span>{e.excerpt}</span>
                   </span>

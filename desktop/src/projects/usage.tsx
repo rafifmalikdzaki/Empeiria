@@ -10,18 +10,17 @@ import {
   RefreshCcw,
   Upload,
 } from "lucide-react"
-import { date, pct, shorten, type Usage } from "../api"
+import { date, pct, type Usage } from "../api"
 import { Pages } from "../ui"
 import { money, number } from "../waterfall"
 import { useProject } from "./context"
 import { CardHeading } from "./overview"
-import { count, dayOf, type Run, type TeacherUsage } from "./types"
+import { count, dayOf, sessionLabel, type Run, type TeacherUsage } from "./types"
 import "./usage.css"
 
 type Key = "input_tokens" | "output_tokens" | "cache_read_tokens" | "cache_write_tokens" | "cost_usd"
 const value = (v?: number, format = number) => (v == null ? "Unknown" : format(v))
 const when = (run: Run) => run.started ?? run.bounds?.[0] ?? null
-const rowLabel = (r: Run) => r.agent + " · " + shorten(r.run_id)
 const ratio = (a: number, b: number) => (b ? (100 * a) / b + "%" : "0%")
 const caption = (source?: string) =>
   source === "reported"
@@ -126,7 +125,7 @@ function UsageBars({ runs, select }: { runs: Run[]; select: (id: string) => void
         <button key={r.id} className="us-bar" onClick={() => select(r.id)} title={r.label}>
           <span>
             <span className="sr-only">Inspect usage for </span>
-            {rowLabel(r)}
+            {sessionLabel(r)}
           </span>
           <span className="us-track" aria-hidden="true">
             <i style={{ width: ratio((usd ? u.cost_usd : u.input_tokens) ?? 0, max) }} />
@@ -195,7 +194,7 @@ function UsageDetails({ runs }: { runs: Run[] }) {
               <div className="us-name">
                 <strong>{r.label}</strong>
                 <small>
-                  {date(when(r))} · {rowLabel(r)}
+                  {date(when(r))} · {sessionLabel(r)}
                 </small>
               </div>
               <div className="us-values">
@@ -326,7 +325,7 @@ export function UsageDashboard({ teacher, selected }: { teacher: TeacherUsage; s
               <option value="">All sessions</option>
               {scope.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {rowLabel(r)} · {date(when(r))}
+                  {sessionLabel(r)} · {date(when(r))}
                 </option>
               ))}
             </select>

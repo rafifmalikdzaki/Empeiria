@@ -1,4 +1,4 @@
-import { type Entry, type Level, type Timing, type Measurements } from "../api"
+import { shorten, type Entry, type Level, type Timing, type Measurements } from "../api"
 
 export type Project = {
   id: string
@@ -195,6 +195,8 @@ export type Panel = {
   day?: string
 }
 export const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`
+export const sessionLabel = (run: Entry) =>
+  run.agent === run.run_id ? run.agent : run.agent + " · " + shorten(run.run_id)
 export const origin = (p: Project) =>
   p.origin === "git" ? `Git checkout · ${p.id.slice(-6)}` : origins[p.origin]
 export type TeacherUsage = {

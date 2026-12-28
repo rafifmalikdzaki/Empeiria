@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react"
 import { ChevronRight, SquarePlay, Folder, FolderGit2, Inbox, Search } from "lucide-react"
-import { api, date, shorten, useRequest, type Shell } from "../api"
+import { api, date, useRequest, type Shell } from "../api"
 import { CopyButton, IconButton, Modal, Pages, State } from "../ui"
-import { count, origin, type Members, type Project } from "./types"
+import { count, origin, sessionLabel, type Members, type Project } from "./types"
 import type { ProjectsModel } from "./use-projects"
 
 function ProjectIcon({ item }: { item: Project }) {
@@ -264,9 +264,7 @@ function Move({ model, shell }: { model: ProjectsModel; shell: Shell }) {
                 }
               />
               <span>
-                <strong>
-                  {m.agent} · {shorten(m.run_id)}
-                </strong>
+                <strong>{sessionLabel(m)}</strong>
                 <small>
                   {m.capture} · {date(m.modified)}
                 </small>
