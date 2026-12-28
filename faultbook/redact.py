@@ -40,14 +40,29 @@ _PEM = re.compile(KEY_START.pattern + ".*?(?:" + KEY_END.pattern + r"|\Z)", re.D
 
 
 def text(value, *, truncate=True):
-    value = _PEM.sub(MASK, value)
+    # Skip impossible matches on common event fields. Do not memoize values:
+    # a cache of unredacted input would retain exactly the data we mask.
+    if "-----BEGIN " in value:
+        value = _PEM.sub(MASK, value)
     if "://" in value:
         value = _URL.sub(r"\1" + MASK + "@", value)
-    value = _HEADER.sub(r"\1" + MASK, value)
-    value = _AUTH.sub(r"\1 " + MASK, value)
+    if ":" in value:
+        value = _HEADER.sub(r"\1" + MASK, value)
+    spaced = " " in value or "\t" in value
+    if spaced and (not value.isascii() or "bearer" in value.lower()):
+        value = _AUTH.sub(r"\1 " + MASK, value)
     if ":" in value or "=" in value or "-" in value:
-        value = _ASSIGNMENT.sub(r"\g<prefix>" + MASK, value)
-    value = _TOKEN.sub(MASK, value)
+        # Non-ASCII case folding and whitespace always take the full path.
+        lower = value.lower() if value.isascii() else None
+        if lower is None or any(
+            part in lower
+            for part in ("key", "api", "token", "secret", "pass", "auth", "cookie")
+        ):
+            value = _ASSIGNMENT.sub(r"\g<prefix>" + MASK, value)
+    if len(value) >= 19 and (
+        "sk-" in value or "gh" in value or "github_pat_" in value or "AKIA" in value
+    ):
+        value = _TOKEN.sub(MASK, value)
     if truncate and len(value) > LIMIT:
         digest = hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()
         return value[:LIMIT] + f"...[cut, sha256={digest}]"
