@@ -2,8 +2,11 @@
 
 import copy
 import json
+import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 from faultbook.workbench import dispatch
 from studies import transfer
@@ -54,21 +57,132 @@ class TransferReport(PrivateHome):
         self.assertNotIn("sha256", str(view))
         self.assertNotIn("attempt-", str(view))
 
-    def export(self, digest):
+    def export(self, digest, *args):
         return subprocess.run(
             [
                 sys.executable,
                 "-B",
                 "-m",
                 "reports.transfer",
-                "--expected-sha256",
-                digest,
+                *(["--expected-sha256", digest] if digest is not None else []),
+                *args,
             ],
             check=False,
             capture_output=True,
             text=True,
             timeout=5,
         )
+
+    def test_comparison_copies_only_verified_aggregates_into_a_separate_ledger(self):
+        self.report({**self.fixture, "trace": "private attempt text"})
+        target = self.root / "target"
+        local = target / "study" / "transfer"
+        local.mkdir(mode=0o700, parents=True)
+        local.parent.chmod(0o700)
+        for marker in ("opened", "aborted", "attempt-0001"):
+            (local / (marker + ".json")).write_bytes(b"untouched")
+        before = sorted((p.name, p.read_bytes()) for p in local.iterdir())
+        result = self.export("a" * 64, "--save-comparison", target)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(str(target), result.stdout)
+        path = local.parent / "transfer-comparison.json"
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(path.stat().st_nlink, 1)
+        self.assertNotIn("private attempt text", path.read_text())
+        self.assertEqual(json.loads(path.read_text()), self.fixture)
+        with patch.dict(os.environ, FAULT_LEDGER_HOME=str(target)):
+            view = dispatch({"op": "studies"})
+            self.assertEqual(view["transfer"]["status"], "aborted")
+            self.assertEqual(view["transfer"]["attempts"], 1)
+            self.assertTrue(view["comparison"]["complete"])
+            self.assertEqual(view["comparison"]["attempts"], 1080)
+            self.assertNotIn("sha256", str(view))
+        self.assertEqual(
+            before, sorted((p.name, p.read_bytes()) for p in local.iterdir())
+        )
+        self.assertNotIn("comparison", dispatch({"op": "studies"}))
+        self.assertEqual(
+            self.export("a" * 64, "--save-comparison", target).returncode, 2
+        )
+        self.assertEqual(json.loads(path.read_text()), self.fixture)
+
+    def test_bad_copy_never_publishes_or_overwrites_a_result(self):
+        target = self.root / "target"
+        study = target / "study"
+        study.mkdir(mode=0o700, parents=True)
+        proxy = self.root / "link"
+        proxy.symlink_to(target, target_is_directory=True)
+        self.report(self.fixture)
+        for candidate, expected in (
+            (target, "c" * 64),
+            (target, None),
+            (self.home, "a" * 64),
+            (proxy, "a" * 64),
+            ("relative", "a" * 64),
+        ):
+            result = self.export(expected, "--save-comparison", candidate)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(result.stdout)
+        self.report({**self.fixture, "attempts": 1079})
+        self.assertEqual(
+            self.export("a" * 64, "--save-comparison", target).returncode, 2
+        )
+        self.assertEqual(list(study.iterdir()), [])
+        self.report(self.fixture)
+        (study / "transfer-comparison.json").symlink_to(self.file)
+        original = self.file.read_bytes()
+        self.assertEqual(
+            self.export("a" * 64, "--save-comparison", target).returncode, 2
+        )
+        self.assertEqual(self.file.read_bytes(), original)
+        self.assertFalse((self.home / "study" / "transfer-comparison.json").exists())
+
+    def test_concurrent_exports_publish_one_complete_copy_without_temp_files(self):
+        target = self.root / "target"
+        study = target / "study"
+        study.mkdir(mode=0o700, parents=True)
+        self.report(self.fixture)
+
+        def save():
+            return self.export("a" * 64, "--save-comparison", target).returncode
+
+        study.chmod(0o755)
+        self.assertEqual(save(), 2)
+        study.chmod(0o700)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            pending = [pool.submit(save) for _ in range(3)]
+        self.assertEqual(sorted(f.result() for f in pending), [0, 2, 2])
+        (path,) = study.iterdir()
+        self.assertEqual(path.name, "transfer-comparison.json")
+        self.assertEqual(json.loads(path.read_text()), self.fixture)
+        self.assertEqual(path.stat().st_nlink, 1)
+
+    def test_bad_comparison_cannot_override_local_results(self):
+        local = self.report(self.fixture)
+        path = self.home / "study" / "transfer-comparison.json"
+        bad = {"complete": False, "attempts": 0, "status": "inconsistent"}
+
+        def check():
+            result = dispatch({"op": "studies"})
+            self.assertEqual(result["transfer"], local)
+            self.assertEqual(result.get("comparison"), bad)
+
+        path.symlink_to(self.file)
+        check()
+        path.unlink()
+        path.touch(mode=0o600)
+        for text in (
+            "{",
+            "[" * 1400,
+            "x" * 65537,
+            json.dumps({**self.fixture, "verified_sample_count": 1295}),
+            json.dumps({**self.fixture, "final": False}),
+        ):
+            path.write_text(text)
+            check()
+        path.write_text(self.file.read_text())
+        path.chmod(0o644)
+        check()
 
     def test_markdown_preserves_worker_and_resource_rows_without_private_data(self):
         self.report({**self.fixture, "instruction": "unrelated private trace"})

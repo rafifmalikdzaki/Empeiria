@@ -49,7 +49,7 @@ def _import(raw):
     return result
 
 
-def _report(name, *, expected_sha256=None):
+def _report(name, *, expected_sha256=None, for_export=False):
     # The desktop can display completion summaries and progress. It never
     # opens the evaluation seed, schedule, per-attempt rows or answer key.
     empty = {"complete": False, "attempts": 0}
@@ -100,7 +100,17 @@ def _report(name, *, expected_sha256=None):
                 not isinstance(result, dict) or result.get("sha256") != expected_sha256
             ):
                 raise ValueError("different freeze receipt")
-            return completion(None if "aborted.json" in files else result)
+            checked = completion(None if "aborted.json" in files else result)
+            if for_export:
+                if not checked["complete"] or not expected_sha256:
+                    raise ValueError("expected a verified completion")
+                # Only the CLI can request this allowlisted, private copy.
+                return {
+                    key: result[key]
+                    for key in ("final", "sha256", "attempts_sha256", *checked)
+                    if key != "complete"
+                }
+            return checked
         return {
             "complete": True,
             "feasible": result["feasible"],
@@ -108,6 +118,24 @@ def _report(name, *, expected_sha256=None):
         }
     finally:
         os.close(folder)
+
+
+def _comparison():
+    """Read a saved aggregate independently of this workspace's study state."""
+    from .transfer_report import COMPARISON_FILE, MAX_COMPARISON, completion
+
+    try:
+        with (
+            store.directory(area="study") as folder,
+            store.record_file(folder, COMPARISON_FILE) as fd,
+            os.fdopen(fd, "rb", closefd=False) as stream,
+        ):
+            raw = stream.read(MAX_COMPARISON + 1)
+            return completion(parse(raw) if len(raw) <= MAX_COMPARISON else None)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, RecursionError, OverflowError):
+        return completion(None)
 
 
 def _session(action, req, run):
@@ -320,7 +348,11 @@ def _dispatch(req, collection):
     if action == "edits":
         return journal.latest("edits")
     if action == "studies" and collection == "personal":
-        return {k: _report(k) for k in ("pilot", "capture", "transfer")}
+        results = {k: _report(k) for k in ("pilot", "capture", "transfer")}
+        comparison = _comparison()
+        if comparison is not None:
+            results["comparison"] = comparison
+        return results
     if collection == "lab":
         who = req.get("who", "learner")
         if action == "case_ids":

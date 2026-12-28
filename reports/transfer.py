@@ -1,9 +1,14 @@
 """Render the completed transfer receipt as Markdown without reopening its projects."""
 
 import argparse
+import json
+import os
 import sys
+import uuid
+from pathlib import Path
 
-from faultbook.transfer_report import ARMS
+from faultbook import store
+from faultbook.transfer_report import ARMS, COMPARISON_FILE, MAX_COMPARISON
 from faultbook.workbench import _report
 
 NAMES = {
@@ -147,13 +152,61 @@ def render(record):
     return "\n".join(lines) + "\n"
 
 
+def _save(record, target):
+    """Publish one complete aggregate to a different ledger, never replacing a file."""
+    if not target.is_absolute() or record.get("final") is not True:
+        raise ValueError("expected a completed comparison and an absolute target")
+    data = (json.dumps(record, allow_nan=False, sort_keys=True) + "\n").encode()
+    if len(data) > MAX_COMPARISON:
+        raise ValueError("unexpected comparison size")
+    with (
+        store.directory(area="study") as source,
+        store.directory(area="study", base=target) as folder,
+    ):
+        if os.path.sameopenfile(source, folder) or os.fstat(folder).st_mode & 0o077:
+            raise ValueError("use a different private study directory")
+        tmp = f".transfer-{uuid.uuid4().hex}"
+        fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=folder)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.link(tmp, COMPARISON_FILE, src_dir_fd=folder, dst_dir_fd=folder)
+        finally:
+            os.unlink(tmp, dir_fd=folder)
+        os.fsync(folder)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--expected-sha256",
         help="check the approved freeze digest before displaying results",
     )
+    parser.add_argument(
+        "--save-comparison",
+        type=Path,
+        metavar="TARGET_LEDGER",
+        help="save only checked aggregates in another private ledger with an existing study directory",
+    )
     args = parser.parse_args()
+    if args.save_comparison is not None:
+        if not args.expected_sha256:
+            parser.error("--save-comparison requires --expected-sha256")
+        try:
+            record = _report(
+                "transfer", expected_sha256=args.expected_sha256, for_export=True
+            )
+            _save(record, args.save_comparison)
+        except (ValueError, OSError):
+            print(
+                "Could not save comparison. Check the approval, source and destination. Existing files are preserved.",
+                file=sys.stderr,
+            )
+            return 2
+        print("Saved a separate transfer comparison.")
+        return 0
     try:
         record = _report("transfer", expected_sha256=args.expected_sha256)
         text = render(record)

@@ -7,6 +7,8 @@ per-sample audit. A missing or contradictory field leaves the result unknown.
 import math
 import re
 
+COMPARISON_FILE = "transfer-comparison.json"
+MAX_COMPARISON = 65536
 ARMS = ("baseline", "reported", "full", "evidence_free", "extra_sampling")
 TOTALS = ("passed", "invalid", "timeouts", "breakages", "input", "output", "seconds")
 FIELDS = {

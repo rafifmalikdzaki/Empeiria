@@ -65,9 +65,10 @@ def filename(agent, run_id):
 
 
 @contextmanager
-def directory(create=False, *, area="events"):
+def directory(create=False, *, area="events", base=None):
     """Walk from the root using directory descriptors. Never follow a link."""
-    base = os.environ.get("FAULT_LEDGER_HOME")
+    if base is None:
+        base = os.environ.get("FAULT_LEDGER_HOME")
     if base == "":
         raise ValueError("empty ledger path")
     home = Path(base) if base else Path.home() / ".fault-ledger"
