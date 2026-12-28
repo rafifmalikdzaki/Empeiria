@@ -109,7 +109,21 @@ def bench(n, length, reps):
     cold, view, size = timed("project", project=key)
     assert view["stats"]["events"] == n * length
     opened = [timed("project", project=key)[0] for _ in range(reps)]
-    outlines = [timed("project", project=key, outline=True) for _ in range(reps)]
+    outlines = []
+    for _ in range(reps):
+        elapsed, outline, outline_size = timed("project", project=key, outline=True)
+        assert outline["stats"] == view["stats"]
+        outlines.append(elapsed)
+    lookup = []
+    if Path("ledger/page_index.py").is_file():
+        for _ in range(reps):
+            elapsed, result, _ = timed(
+                "project_search", project=key, query="violet canary"
+            )
+            assert len(result["matches"]) == 1
+            assert "violet canary" in result["matches"][0]["excerpt"]
+            lookup.append(elapsed)
+    content_sizes = []
     latency = []
     prompts = []
     hit = False
@@ -125,9 +139,16 @@ def bench(n, length, reps):
         with patch.object(local, "answer", return_value=None) as fake:
             dispatch({"op": "project_ask", **values, "mode": "model"})
             if fake.called:
-                prompts.append(
-                    len(json.dumps(fake.call_args.args, ensure_ascii=False).encode())
-                )
+                args = fake.call_args.args
+                prompts.append(len(json.dumps(args, ensure_ascii=False).encode()))
+                # Same JSON content field as the offline teacher at both revisions.
+                fields = ("question", "previous_questions", "observation", "sources")
+                assert len(args) == len(fields)
+                content = json.dumps(dict(zip(fields, args)), ensure_ascii=False)
+                content_sizes.append(len(content.encode("utf-8")))
+    assert len(prompts) == len(QUESTIONS), "compare the same number of questions"
+    index_dir = Path(os.environ["FAULT_LEDGER_HOME"]) / "index"
+    index_bytes = sum(p.stat().st_size for p in index_dir.glob("*.sqlite"))
     record(
         "sample0",
         [("output", "unknown", {"text": "WARN Additional diagnostic"})],
@@ -136,6 +157,17 @@ def bench(n, length, reps):
     update, new, _ = timed("project", project=key)
     assert new["stats"]["events"] == n * length + 1
     assert new["stats"]["warnings"] == n + 1
+    edits = []
+    for i in range(reps):
+        record(
+            f"sample{i % n}",
+            [("output", "unknown", {"text": f"WARN Updated row {i}"})],
+            n * length + i + 2,
+        )
+        elapsed, changed, _ = timed("project", project=key, outline=True)
+        assert changed["stats"]["events"] == n * length + i + 2
+        assert changed["stats"]["warnings"] == n + i + 2
+        edits.append(elapsed)
     return {
         "sessions": n,
         "events": n * length,
@@ -148,8 +180,15 @@ def bench(n, length, reps):
         "median_ask_ms": statistics.median(latency),
         "one_change_ms": update,
         "detail_bytes": size,
-        "outline_bytes": outlines[0][2],
-        "median_outline_ms": statistics.median(o[0] for o in outlines),
+        "outline_bytes": outline_size,
+        "index_bytes": index_bytes,
+        "outline_ms": outlines,
+        "median_outline_ms": statistics.median(outlines),
+        "indexed_lookup_ms": lookup,
+        "changed_outline_ms": edits,
+        "median_changed_outline_ms": statistics.median(edits),
+        "teacher_content_bytes": sum(content_sizes),
+        "per_question_content_bytes": content_sizes,
         "question_input_bytes": prompts,
         "canary_cited": hit,
     }

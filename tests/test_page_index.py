@@ -12,6 +12,29 @@ from ledger import project_graph, projects
 from tests.support import PrivateHome
 
 
+class GeneratedWorkload(PrivateHome):
+    def test_benchmark_checks_citations_bytes_and_incremental_edits(self):
+        from tests import bench_projects
+
+        self.home.mkdir(mode=0o700)
+
+        def local_request(op, **values):
+            result = dispatch({"op": op, **values})
+            return 1, result, len(json.dumps(result).encode())
+
+        with patch.object(bench_projects, "timed", local_request):
+            result = bench_projects.bench(6, 44, 2)
+        self.assertTrue(result["canary_cited"])
+        self.assertEqual(result["indexed_lookup_ms"], [1, 1])
+        self.assertEqual(result["changed_outline_ms"], [1, 1])
+        self.assertEqual(result["events"], 264)
+        self.assertEqual(len(result["question_input_bytes"]), 5)
+        self.assertGreater(
+            result["teacher_content_bytes"], sum(result["question_input_bytes"])
+        )
+        self.assertLess(result["outline_bytes"], result["detail_bytes"])
+
+
 class Pages(PrivateHome):
     def setUp(self):
         super().setUp()
