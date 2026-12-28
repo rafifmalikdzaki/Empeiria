@@ -180,6 +180,63 @@ class Teacher(PrivateHome):
         out = self.ask("Explain the agent's warning")
         self.assertIn("Slow scan", out["text"])
 
+    def test_named_question_does_not_silently_pick_an_unrelated_result(self):
+        self.send("output", text="WARN Missing archive")
+        self.send("check", "ok", name="size")
+        for question in (
+            "Explain the semaphore warning",
+            "Did the semaphore test pass?",
+        ):
+            with self.subTest(question=question), patch("teach.local.answer") as model:
+                reply = self.ask(question, mode="model")
+                self.assertIn("unknown", reply["text"].casefold())
+                self.assertEqual(reply["refs"], [])
+                self.assertFalse(model.called)
+        self.assertIn("Missing archive", self.ask("Why the archive warning?")["text"])
+        self.assertIn("size", self.ask("Did the size check pass?")["text"])
+
+    def test_clear_named_questions_and_unobserved_subjects(self):
+        self.assertIn(
+            "1 failure, 1 pass and 0 unknown results",
+            self.ask("Did load pass?")["text"],
+        )
+        self.assertIn(
+            "Slow scan", self.ask("Why did the slow scan warning appear today?")["text"]
+        )
+        for question in ("Tell me about the pinecone", "What about the violet canary?"):
+            with self.subTest(question=question), patch("teach.local.answer") as model:
+                out = self.ask(question, mode="model")
+                self.assertEqual(out["refs"], [])
+                self.assertIn("unknown", out["text"].casefold())
+                self.assertFalse(model.called)
+        self.assertTrue(self.ask("What should I learn from this project?")["refs"])
+
+    def test_aggregate_checks_include_failing_and_unknown_results(self):
+        self.send("check", "ok", name="size")
+        self.send("check", "unknown", name="signature")
+        reply = self.ask("Did the checks pass?")
+        self.assertIn("2 checks passed", reply["text"])
+        self.assertIn("1 check failed", reply["text"])
+        self.assertIn("1 check returned no verifiable result", reply["text"])
+        self.assertEqual(len(set(reply["refs"])), 4)
+        self.assertNotIn("code 0", reply["text"])
+
+    def test_disclosure_cites_both_sides_before_truncating_any_source_group(self):
+        for i in range(32):
+            run = f"extra{i}"
+            self.send("run_start", run=run, project="Garden")
+            self.send("output", run=run, text="WARN Slow scan")
+            self.send("message", run=run, role="final", text="Done")
+        view = self.view()
+        by_id = {e["id"]: e for e in view["evidence"]}
+        with patch("teach.local.answer", return_value=None) as model:
+            reply = self.ask("What did they leave out?", mode="model")
+        self.assertLessEqual(len(reply["refs"]), 30)
+        first, second = [by_id[r] for r in reply["refs"][:2]]
+        self.assertEqual(first["run"], second["run"])
+        self.assertEqual({first["kind"], second["kind"]}, {"message", "output"})
+        self.assertIn("Slow scan", str(model.call_args.args[-1]))
+
     def test_tutor_settings_are_not_changeable_through_ipc(self):
         for action in (
             "enable-teacher",

@@ -76,6 +76,18 @@ class Pages(PrivateHome):
         self.assertIn("header missing", json.dumps(self.scan('"header missing"')))
         self.assertTrue(self.scan("columns.py"))
 
+    def test_local_lesson_receives_the_exact_index_passage_for_long_events(self):
+        question = "What about the violet canary?"
+        with patch("teach.local.answer", return_value=None) as local:
+            answer = self.ask("project_ask", question=question, mode="model")
+        self.assertEqual(len(answer["refs"]), 1)
+        self.assertNotIn("excerpts", answer)
+        sources = local.call_args.args[-1]
+        self.assertEqual(len(sources), 1)
+        self.assertLessEqual(len(sources[0]["excerpt"]), 240)
+        self.assertIn("violet canary found ten empty bins", sources[0]["excerpt"])
+        self.assertNotIn("outside-project", str(local.call_args))
+
     def test_cached_read_skips_analysis_only_reanalyses_changed_sessions(self):
         old = self.ask()
         self.assertEqual(old["stats"]["recovered"], 3)

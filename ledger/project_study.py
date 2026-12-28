@@ -19,7 +19,7 @@ def _quote(text):
     return f"“{excerpt}”{stop}"
 
 
-def _checks(stats):
+def check_totals(stats):
     failures = stats["failed_checks"]
     uncertain = stats["unknown_checks"]
     if not (failures or uncertain):
@@ -118,7 +118,7 @@ def _summary(view, nodes):
     elif stats["checks"]:
         yield {
             "kind": "checks",
-            "text": _checks(stats),
+            "text": check_totals(stats),
             "refs": [ref for c in study["checks"] for ref in nodes[c["node"]]["refs"]],
         }
     elif stats["files"]:

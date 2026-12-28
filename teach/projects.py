@@ -4,6 +4,7 @@ import re
 
 from faultbook.redact import text
 from ledger.project_events import short
+from ledger.project_study import check_totals
 
 from . import local
 
@@ -93,7 +94,12 @@ def _describe(node, pages):
             )
     elif kind == "check":
         check = next(c for c in view["study"]["checks"] if c["node"] == node["id"])
-        observation = f"“{what}” recorded {check['failed']} failures, {check['passed']} passes and {check['unknown']} unknown results."
+        failed, passed, unknown = check["failed"], check["passed"], check["unknown"]
+        observation = (
+            f"“{what}” recorded {failed} failure{'s' if failed != 1 else ''}, "
+            f"{passed} pass{'es' if passed != 1 else ''} and "
+            f"{unknown} unknown result{'s' if unknown != 1 else ''}."
+        )
         if check["recovered"]:
             observation += " A failure was followed by a pass within the same session."
     elif kind == "file":
@@ -105,32 +111,45 @@ def _describe(node, pages):
     return _reply(observation, refs, kind, node["id"])
 
 
+def _vocabulary(words):
+    return frozenset(words.split())
+
+
+_QUESTION_WORDS = _vocabulary("""
+    what which who how when where why did does the with can could teach about is
+    there are was it explain an and show tell of me this you summary give for overview
+    project happened my from they have has that please
+""")
+_KIND_WORDS = _vocabulary("""
+    worker agent do we our their your its these those any all many often more
+    warning warnings warn error errors check checks test tests results result
+    repeat repeated repeating repeats recur recurring multiple affect affected
+    fail failed failing failures failure pass passes passed succeed succeeded
+    recover recovered recovery verify verification mean means see there latest first
+    last most common get got on in to here recorded
+""")
+
+
+def _keywords(question, *, named=False):
+    if named:
+        # A second question can concern the effect of the first observation.
+        question = re.split(r"[?!]|\.(?:\s|$)", question, maxsplit=1)[0]
+    ignored = _QUESTION_WORDS | _KIND_WORDS if named else _QUESTION_WORDS
+    return [
+        word
+        for word in re.findall(r"[^\W_]+", question)
+        if len(word) > 1 and word not in ignored
+    ]
+
+
 def _match(question, nodes):
-    terms = set(re.findall(r"[\w.]{3,}", question)) - {
-        "this",
-        "that",
-        "which",
-        "what",
-        "who",
-        "about",
-        "did",
-        "why",
-        "where",
-        "how",
-        "was",
-        "the",
-        "show",
-        "from",
-        "please",
-        "teach",
-        "explain",
-    }
+    terms = set(_keywords(question))
     matches = []
     for node in nodes.values():
         if node["kind"] in {"session", "agent", "project", "report"}:
             continue
         name = node["label"].casefold()
-        shared = set(re.findall(r"[\w.]{3,}", name)) & terms
+        shared = set(re.findall(r"[^\W_]+", name)) & terms
         if shared:
             matches.append(
                 (
@@ -142,6 +161,32 @@ def _match(question, nodes):
                 )
             )
     return nodes[max(matches)[-1]] if matches else None
+
+
+def _named(pages, q, pool):
+    words = _keywords(q, named=True)
+    if not words:
+        return None
+    candidates = [
+        node
+        for node in pool.values()
+        if (
+            re.search(r"(?<!\w)" + re.escape(node["label"].casefold()) + r"(?!\w)", q)
+            or set(words) <= set(re.findall(r"[^\W_]+", node["label"].casefold()))
+        )
+    ]
+    if candidates:
+        return _describe(max(candidates, key=lambda n: len(n["refs"])), pages)
+    # A diagnostic title can be a shorter form of the observed wording.
+    hits = pages.search(" ".join(words[:10])[:600], limit=12)
+    for hit in hits:
+        for node in pool.values():
+            if hit["id"] in node["refs"]:
+                return _describe(node, pages)
+    return _reply(
+        "That result is unknown. No matching item was found in the recorded evidence.",
+        [],
+    )
 
 
 def _guide(pages, q, focus):
@@ -197,7 +242,9 @@ def _guide(pages, q, focus):
         unmatched = [t for t in study["topics"] if t["unmatched"]]
         names = ", ".join(nodes[t["node"]]["label"] for t in unmatched[:4])
         detail = f" Examples include {names}." if names else ""
-        refs = [r for t in unmatched for r in (t["answers"] + t["unmatched"])]
+        # Give each example a diagnostic and its own answer before the citation cap.
+        refs = [r for t in unmatched for r in (t["unmatched"][0], t["answers"][0])]
+        refs.extend(r for t in unmatched for r in (t["unmatched"] + t["answers"]))
         if not refs:
             refs = [s["answer"] for s in sessions if s["answer"]] + [
                 r for t in study["topics"] for r in nodes[t["node"]]["refs"]
@@ -226,8 +273,7 @@ def _guide(pages, q, focus):
                 [s["end"] for s in sessions],
                 "diagnostic",
             )
-        match = _match(q, pool)
-        return _describe(match or next(iter(pool.values())), pages)
+        return _named(pages, q, pool) or _describe(next(iter(pool.values())), pages)
     if re.search(
         r"\b(explain\w*|reason\w*|decisions?|rationale|thinking)\b", q
     ) and re.search(r"\b(worker|agent|reason\w*|decisions?|rationale|thinking)\b", q):
@@ -252,12 +298,19 @@ def _guide(pages, q, focus):
                 [s["end"] for s in sessions],
                 "check",
             )
-        target = (
-            match
-            if match and match["kind"] == "check"
-            else nodes[study["checks"][0]["node"]]
+        pool = {c["node"]: nodes[c["node"]] for c in study["checks"]}
+        named = _named(pages, q, pool)
+        if named:
+            return named
+        if len(pool) == 1:
+            return _describe(next(iter(pool.values())), pages)
+        return _reply(
+            check_totals(stats),
+            [r for node in pool.values() for r in node["refs"]],
+            "check",
         )
-        return _describe(target, pages)
+    if match and match["kind"] == "check" and match["label"].casefold() in q:
+        return _describe(match, pages)
     if re.search(r"\b(exit|pass\w*|success\w*|outcome|process|succeed\w*)\b", q):
         last = sessions[0]
         what = (
@@ -270,55 +323,7 @@ def _guide(pages, q, focus):
             + f" Project totals are {stats['passed']} clean exits, {stats['failed']} failed exits and {stats['unknown']} unknown outcomes.",
             [s["end"] for s in sessions],
         )
-    terms = re.findall(r"[^\W_]+", q)
-    ignore = frozenset(
-        [
-            "what",
-            "which",
-            "who",
-            "how",
-            "when",
-            "where",
-            "why",
-            "did",
-            "does",
-            "the",
-            "with",
-            "can",
-            "could",
-            "teach",
-            "about",
-            "is",
-            "there",
-            "are",
-            "was",
-            "it",
-            "explain",
-            "an",
-            "and",
-            "show",
-            "tell",
-            "of",
-            "me",
-            "this",
-            "you",
-            "summary",
-            "give",
-            "for",
-            "overview",
-            "project",
-            "happened",
-            "my",
-            "from",
-            "a",
-            "they",
-            "have",
-            "has",
-            "i",
-            "that",
-        ]
-    )
-    keywords = [w for w in terms if len(w) > 1 and w not in ignore]
+    keywords = _keywords(q)
     if keywords and not re.search(
         r"\b(repeat\w*|recur\w*|problem\w*|issue\w*|diagnostic\w*|faults?)\b", q
     ):
@@ -329,10 +334,12 @@ def _guide(pages, q, focus):
             return _describe(match, pages)
         hits = pages.search(" ".join(keywords[:10])[:600], limit=4)
         if hits:
-            return _reply(
+            reply = _reply(
                 "The closest recorded passage reads “" + hits[0]["excerpt"] + "”.",
                 [h["id"] for h in hits],
             )
+            reply["excerpts"] = {h["id"]: h["excerpt"] for h in hits}
+            return reply
     if match:
         return _describe(match, pages)
     if re.search(
@@ -360,6 +367,11 @@ def _guide(pages, q, focus):
             "No matching diagnostic is visible in this recording. Unobserved problems are unknown.",
             [s["end"] for s in sessions],
             "diagnostic",
+        )
+    if keywords and re.search(r"\b(?:about|on the subject of)\b", q):
+        return _reply(
+            "That subject is unknown. Try a file name, a check name or words from the recording.",
+            [],
         )
     return _reply(
         " ".join(p["text"] for p in view["summary"]),
@@ -424,15 +436,17 @@ def ask(pages, req):
     )
     context = query + " " + previous[-1] if followup and previous else query
     guide = _guide(pages, context.casefold(), req.get("focus"))
+    passages = guide.pop("excerpts", {})
     if mode == "model" and guide["refs"]:
         evidence = []
         seen = set()
         for e in pages.resolve(guide["refs"]):
-            key = (e["kind"], e["status"], e["summary"][:240])
+            excerpt = passages.get(e["id"], e["summary"])[:240]
+            key = (e["kind"], e["status"], excerpt)
             if key in seen:
                 continue
             seen.add(key)
-            evidence.append(e)
+            evidence.append({**e, "excerpt": excerpt})
             if len(evidence) == 4:
                 break
         excerpts = [
@@ -440,7 +454,7 @@ def ask(pages, req):
                 "source": i,
                 "kind": e["kind"],
                 "status": e["status"],
-                "excerpt": e["summary"][:240],
+                "excerpt": e["excerpt"],
             }
             for i, e in enumerate(evidence, 1)
         ]
