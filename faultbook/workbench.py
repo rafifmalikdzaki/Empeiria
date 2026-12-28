@@ -228,7 +228,7 @@ def _dispatch(req, collection):
     if (
         collection == "personal"
         and isinstance(action, str)
-        and (action == "projects" or action.startswith("project_"))
+        and (action in ("projects", "project") or action.startswith("project_"))
     ):
         from ledger.projects import dispatch
 

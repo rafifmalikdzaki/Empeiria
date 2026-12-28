@@ -239,4 +239,11 @@ def dispatch(req):
         return directory.name(req, action == "project_create")
     if action == "project_move":
         return directory.move(req)
+    if action in {"project", "project_snapshot"}:
+        from . import project_graph, project_study
+
+        view = project_graph.build(directory, req.get("project"))
+        if action == "project_snapshot":
+            return project_study.snapshot(view, req)
+        return view
     raise ValueError("unknown project action")

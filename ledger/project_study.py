@@ -1,0 +1,179 @@
+"""Descriptive studies of recorded work, independent of controlled evaluations."""
+
+from collections import Counter
+
+from faultbook.project_id import UNASSIGNED
+
+from . import journal
+from .project_events import short
+from .projects import version
+
+
+def _count(value, noun):
+    return f"{value} {noun}" + ("" if value == 1 else "s")
+
+
+def _summary(view, nodes):
+    stats = view["stats"]
+    sessions = view["runs"]
+    study = view["study"]
+    if not sessions:
+        return
+    last = sessions[0]
+    evidence = {e["id"]: e for e in view["evidence"]}
+    task = next(
+        (e for e in view["evidence"] if e["run"] == last["id"] and e["role"] == "user"),
+        None,
+    )
+    if task:
+        yield {
+            "text": f"The latest request was “{short(task['summary'], 144)}”.",
+            "refs": [task["id"]],
+        }
+    files = [n for n in nodes.values() if n["kind"] == "file"]
+    if files:
+        names = " and ".join(n["label"] for n in files[:2])
+        if len(files) > 2:
+            names += f", plus {_count(len(files) - 2, 'other file')}"
+        yield {
+            "text": f"Recorded edits touched {names}.",
+            "refs": [r for n in files for r in n["refs"]],
+        }
+    if last["answer"]:
+        answer = evidence[last["answer"]]
+        yield {
+            "text": f"The worker’s latest answer was “{short(answer['summary'], 144)}”.",
+            "refs": [last["answer"]],
+        }
+
+    result = (
+        f"exited with code {last['exit_code']}"
+        if last["exit_code"] is not None
+        else "has no recorded process exit"
+    )
+    if len(sessions) == 1:
+        intro = f"The only recorded session {result}."
+    else:
+        intro = f"Of {len(sessions)} sessions, {stats['passed']} exited cleanly, {stats['failed']} failed and {stats['unknown']} have no verified exit. The latest session {result}."
+    yield {"text": intro, "refs": [s["end"] for s in sessions]}
+
+    if study["topics"]:
+        top = study["topics"][0]
+        topic = nodes[top["node"]]
+        count = top["occurrences"]
+        times = "once" if count == 1 else f"{count} times"
+        where = f"in {_count(top['runs'], 'session')}"
+        line = f"“{topic['label']}” appeared {times} {where}."
+        if top["runs"] == 1 and count > 1:
+            line = f"“{topic['label']}” appeared {times}, all in the same session."
+        elif top["runs"] > 1 and stats["passed"]:
+            passed = {s["id"] for s in sessions if s["outcome"] == "passed"}
+            if any(
+                e["run"] in passed and e["id"] in topic["refs"]
+                for e in view["evidence"]
+            ):
+                line += " It also occurred during a run that exited with code 0."
+        yield {"text": line, "refs": topic["refs"], "node": topic["id"]}
+
+    check = next((c for c in study["checks"] if c["recovered"]), None)
+    if check:
+        node = nodes[check["node"]]
+        yield {
+            "text": f"“{node['label']}” failed and later passed in the same session. The order alone cannot establish what fixed it.",
+            "refs": [v for pair in check["pairs"] for v in pair],
+            "node": node["id"],
+        }
+    elif stats["checks"]:
+        yield {
+            "text": f"Of {_count(stats['checks'], 'recorded check')}, {stats['failed_checks']} failed and {stats['unknown_checks']} have an unknown result.",
+            "refs": [ref for c in study["checks"] for ref in nodes[c["node"]]["refs"]],
+        }
+    elif stats["files"]:
+        yield {
+            "text": "The traces contain no check results for these edits. Verification is unknown.",
+            "refs": [
+                r for n in nodes.values() if n["kind"] == "file" for r in n["refs"]
+            ],
+        }
+
+    missing = [t for t in study["topics"] if t["unmatched"]]
+    if missing:
+        n = stats["unmatched"]
+        line = (
+            ("One diagnostic has" if n == 1 else f"{n} diagnostics have")
+            + " no exact wording match in the corresponding final answer. The worker may have paraphrased."
+        )
+        yield {
+            "text": line,
+            "refs": list(
+                dict.fromkeys(r for t in missing for r in t["unmatched"] + t["answers"])
+            ),
+        }
+    if stats["incomplete"]:
+        yield {
+            "text": f"Recording gaps affect {_count(stats['incomplete'], 'session')}. The trace may omit actions.",
+            "refs": [s["end"] for s in sessions if s["incomplete"]],
+        }
+
+
+def overview(view):
+    study = view["study"]
+    sessions = view["runs"]
+    checks = study["checks"]
+    topics = study["topics"]
+    outcomes = Counter(s["outcome"] for s in sessions)
+    nodes = {n["id"]: n for n in view["graph"]["nodes"]}
+    kinds = Counter(n["kind"] for n in nodes.values())
+    view["stats"] = {
+        "sessions": len(sessions),
+        "agents": kinds["agent"],
+        "events": len(view["evidence"]),
+        "passed": outcomes["passed"],
+        "failed": outcomes["failed"],
+        "unknown": outcomes["unknown"],
+        "incomplete": sum(s["incomplete"] for s in sessions),
+        "warnings": sum(s["warnings"] for s in sessions),
+        "errors": sum(s["errors"] for s in sessions),
+        "files": kinds["file"],
+        "tools": kinds["tool"],
+        "findings": kinds["fault"],
+        "checks": sum(c["passed"] + c["failed"] + c["unknown"] for c in checks),
+        "failed_checks": sum(c["failed"] for c in checks),
+        "unknown_checks": sum(c["unknown"] for c in checks),
+        "recovered": sum(c["recovered"] for c in checks),
+        "statements": sum(
+            len(n["refs"]) for n in nodes.values() if n["kind"] == "explanation"
+        ),
+        "reports": sum(s["answer"] is not None for s in sessions),
+        "repeated": sum(t["runs"] > 1 for t in topics),
+        "unmatched": sum(len(t["unmatched"]) for t in topics),
+        "comparable": sum(t["comparable"] for t in topics),
+    }
+    view["summary"] = list(_summary(view, nodes))
+    study["snapshots"] = [
+        r
+        for r in journal.rows("project_studies")
+        if r["record_id"] == view["project"]["id"]
+    ]
+    return view
+
+
+def snapshot(view, req):
+    key = view["project"]["id"]
+    study = view["study"]
+    previous = study["snapshots"]
+    fingerprint = study["fingerprint"]
+    if (
+        not view["runs"]
+        or key == UNASSIGNED
+        or req.get("fingerprint") != fingerprint
+        or previous
+        and previous[-1]["fingerprint"] == fingerprint
+    ):
+        raise ValueError("select a changed project and review its current evidence")
+    return journal.add(
+        "project_studies",
+        key,
+        {"fingerprint": fingerprint, "stats": view["stats"]},
+        expected=version(req),
+    )

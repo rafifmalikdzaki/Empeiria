@@ -19,6 +19,9 @@ def main():
         sub.add_argument("--run", required=True)
     commands.add_parser("request", help="workbench request on stdin")
     commands.add_parser("projects", help="list local projects and their identifiers")
+    commands.add_parser(
+        "project", help="view a project overview and evidence graph"
+    ).add_argument("project")
     commands.add_parser("project_members", help="list session assignments")
     commands.add_parser("project_create").add_argument("name")
     move = commands.add_parser(
