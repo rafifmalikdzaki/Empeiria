@@ -62,6 +62,27 @@ class Projects(PrivateHome):
             raw, {p: p.read_bytes() for p in (self.home / "events").iterdir()}
         )
 
+    def test_renames_preserve_the_recording_label_for_future_runs(self):
+        self.send("run_start", run="a", project="Walnut")
+        self.ask("project_create", name="Almond")
+        for name in ("Walnut", "Almond"):
+            target = self.catalog()[name]
+            renamed = self.ask(
+                "project_rename",
+                project=target["id"],
+                version=target["version"],
+                name=name + " import",
+            )
+            self.assertEqual(renamed["recording_label"], name)
+            self.assertEqual(self.catalog()[name + " import"]["recording_label"], name)
+            self.send("run_start", run=name, project=name)
+            self.assertEqual(
+                self.catalog()[name + " import"]["sessions"], target["sessions"] + 1
+            )
+            self.assertNotIn(name, self.catalog())
+        self.send("run_start", run="git", project="Checkout", checkout_id="a" * 24)
+        self.assertIsNone(self.catalog()["Checkout"]["recording_label"])
+
     def test_linked_hook_is_not_a_second_session(self):
         self.send("run_start", run="p", project="Calendar", capture="wrapper")
         with patch.dict(os.environ, FAULT_RUN_ID="p"):

@@ -24,11 +24,15 @@ def _child(row, parents):
     return isinstance(parent, str) and parent in parents
 
 
-def _project(key, name, origin, version=0):
+def _project(key, name, origin, version=0, recording_label=None):
+    tag = recording_label or name
     return {
         "id": key,
         "name": name,
         "origin": origin,
+        "recording_label": tag
+        if origin in {"tag", "manual"} and project_id.named(tag) == key
+        else None,
         "version": version,
         "sessions": 0,
         "modified": None,
@@ -39,7 +43,11 @@ class Directory:
     def __init__(self):
         self.projects = {
             row["record_id"]: _project(
-                row["record_id"], row["name"], row["origin"], row["version"]
+                row["record_id"],
+                row["name"],
+                row["origin"],
+                row["version"],
+                row.get("recording_label"),
             )
             for row in journal.latest("projects")
         }
@@ -217,15 +225,19 @@ class Directory:
             for p in self.projects.values()
         ):
             raise ValueError("choose a distinct name")
-        origin = "manual" if create else self.get(key)["origin"]
+        project = _project(key, name, "manual") if create else self.get(key)
         row = journal.add(
             "projects",
             key,
-            {"name": name, "origin": origin},
+            {
+                "name": name,
+                "origin": project["origin"],
+                "recording_label": project["recording_label"],
+            },
             expected=0 if create else version(req),
         )
         return {
-            **self.projects.get(key, _project(key, name, origin)),
+            **project,
             "name": name,
             "version": row["version"],
         }
