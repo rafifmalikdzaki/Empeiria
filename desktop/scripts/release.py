@@ -1,5 +1,6 @@
 """Build and verify a Linux release from the current checkout and cached dependencies."""
 
+import configparser
 import gzip
 import io
 import json
@@ -37,7 +38,7 @@ def environment(repo, env):
 
 
 def verify_desktop(archive, notices):
-    """Verify the sandbox launcher and license notices an installed user will see."""
+    """Verify each installed launcher action and the dependency notices."""
 
     def read(name):
         matches = [m for m in archive if m.name.removeprefix("./") == name]
@@ -45,14 +46,18 @@ def verify_desktop(archive, notices):
             raise ValueError("missing, duplicate or unreadable desktop file")
         return archive.extractfile(matches[0]).read()
 
-    launcher = read("usr/share/applications/Empeiria.desktop").splitlines()
-    if (
-        b"Actions=Sandbox;" not in launcher
-        or b"[Desktop Action Sandbox]" not in launcher
-        or b"Exec=empeiria --sandbox"
-        not in launcher[launcher.index(b"[Desktop Action Sandbox]") + 1 :]
-    ):
-        raise ValueError("missing sandbox desktop action")
+    launcher = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+    launcher.optionxform = str
+    try:
+        launcher.read_string(read("usr/share/applications/Empeiria.desktop").decode())
+    except configparser.Error:
+        raise ValueError("invalid desktop entry") from None
+    if launcher.get("Desktop Entry", "Actions", fallback=None) != "Sandbox;Studies;":
+        raise ValueError("missing desktop actions")
+    for action in ("Sandbox", "Studies"):
+        command = launcher.get(f"Desktop Action {action}", "Exec", fallback=None)
+        if command != f"empeiria --{action.lower()}":
+            raise ValueError(f"incorrect {action} desktop action")
     if len(notices) == 0 or any(
         not data or read(path) != data for path, data in notices.items()
     ):

@@ -71,9 +71,13 @@ class LinuxRelease(unittest.TestCase):
                 release.verify(binary, Path("app.deb"), [private])
             self.assertNotIn("test-account", str(raised.exception))
 
-    def test_installed_sandbox_action_and_dependency_notices_match_the_release(self):
+    def test_installed_actions_and_dependency_notices_match_the_release(self):
         expected = {"usr/share/doc/empeiria/notice.txt": b"notice"}
-        launcher = b"[Desktop Entry]\nActions=Sandbox;\n\n[Desktop Action Sandbox]\nExec=empeiria --sandbox\n"
+        launcher = (
+            b"[Desktop Entry]\nActions=Sandbox;Studies;\n\n"
+            b"[Desktop Action Sandbox]\nExec=empeiria --sandbox\n\n"
+            b"[Desktop Action Studies]\nExec=empeiria --studies\n"
+        )
 
         def check(contents, entry=launcher, mode=0o644):
             buf = io.BytesIO()
@@ -98,5 +102,13 @@ class LinuxRelease(unittest.TestCase):
             check(None)
         with self.assertRaises(ValueError):
             check(b"notice", launcher.replace(b"--sandbox", b"--other"))
+        with self.assertRaises(ValueError):
+            check(b"notice", launcher.replace(b"--studies", b"--wrong"))
+        with self.assertRaises(ValueError):
+            check(b"notice", launcher.replace(b"Sandbox;Studies;", b"Sandbox;"))
+        with self.assertRaises(ValueError):
+            check(b"notice", launcher.replace(b"[Desktop Action Studies]", b"[Other]"))
+        with self.assertRaises(ValueError):
+            check(b"notice", launcher + b"Exec=empeiria --other\n")
         with self.assertRaises(ValueError):
             check(b"notice", mode=0o600)
