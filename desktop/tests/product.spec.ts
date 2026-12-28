@@ -55,15 +55,36 @@ test("lets visitors inspect the desktop, answer a practice question and copy a v
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
   const errors = await visit(page)
+  await page.locator(".gallery summary").click()
+  const screens = page.locator(".gallery [data-screen]")
+  await expect(screens).toHaveCount(8)
+  for (const choice of await screens.all()) {
+    await choice.click()
+    const image = page.locator("#screen")
+    await expect(image).toHaveAttribute("src", (await choice.getAttribute("data-screen")) + ".png")
+    await expect(image).toHaveAttribute("alt", (await choice.getAttribute("data-alt"))!)
+    expect(
+      await image.evaluate(async (img: HTMLImageElement) => {
+        await img.decode()
+        return [img.naturalWidth, img.naturalHeight]
+      }),
+    ).toEqual([1420, 916])
+  }
   await page.getByRole("button", { name: "Knowledge graph", exact: true }).click()
   await expect(page.locator("#screen")).toHaveAttribute("src", "graph.png")
   await page.getByRole("button", { name: "Enlarge screenshot" }).click()
   await expect(page.getByRole("dialog")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("button", { name: "Enlarge screenshot" })).toBeFocused()
-  await page.getByRole("button", { name: /Event 8/ }).click()
+  await page
+    .locator(".answers")
+    .getByRole("button", { name: /Event 8/ })
+    .click()
   await expect(page.locator("#feedback")).toContainText("process")
-  await page.getByRole("button", { name: /Event 6/ }).click()
+  await page
+    .locator(".answers")
+    .getByRole("button", { name: /Event 6/ })
+    .click()
   await expect(page.locator("#feedback")).toContainText("eight rows")
   await page.getByRole("button", { name: "Copy recording command" }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
@@ -176,4 +197,164 @@ test("points to the project guide and scopes local token measurements to the sam
   await expect(answer).toContainText("2,560")
   await expect(answer).toContainText("1,518")
   await expect(answer.getByRole("link")).toHaveAttribute("href", docs + "performance.md")
+})
+
+test("pairs the public waterfall, graph, comparison, teacher and usage with the selected event", async ({
+  page,
+}) => {
+  const errors = await visit(page, "#event-4")
+  await page.getByRole("link", { name: "Explore this event" }).click()
+  const frame = page.getByRole("region", { name: "Interactive project preview" })
+  const tab = (name: string) => frame.getByRole("tab", { name, exact: true })
+  await expect(tab("Graph")).toHaveAttribute("aria-selected", "true")
+  await expect(frame).toContainText("expected 8 rows, got 7")
+  await tab("Waterfall").click()
+  await expect(frame.locator(".demo-span")).toHaveCount(2)
+  await expect(frame.locator(".demo-point")).toHaveCount(6)
+  await expect(frame.getByRole("button", { name: /^Event 4\b/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  )
+  await expect(frame).toContainText("980 ms")
+  await frame.getByLabel("Filter example events").selectOption("diagnostics")
+  await expect(frame.locator(".demo-span")).toHaveCount(1)
+  await frame.getByRole("button", { name: /^Event 3\b/ }).click()
+  await tab("Study").click()
+  await expect(frame).toContainText("WARN Local index unavailable")
+  await expect(frame).toContainText("now returns eight rows")
+  await tab("Teacher").click()
+  await frame.getByRole("button", { name: "What did the worker leave out?" }).click()
+  await expect(frame.getByRole("status")).toContainText(/warnings/i)
+  await frame.getByLabel("Ask about the example").fill("Which event checked the rows?")
+  await frame.getByLabel("Ask about the example").press("Enter")
+  await expect(frame.getByRole("status")).toContainText("8 rows verified")
+  await tab("Usage").click()
+  await expect(frame).toContainText("2,000")
+  await expect(frame).toContainText("40%")
+  await expect(frame).toContainText("480")
+  await expect(frame).toContainText("$0.006")
+  await frame.getByRole("button", { name: "Cost", exact: true }).click()
+  await frame.getByLabel("Usage reports").selectOption("4")
+  await expect(frame).toContainText("50%")
+  await expect(frame).toContainText("$0.0036")
+  await frame.getByRole("button", { name: "How is this calculated?" }).click()
+  const explanation = frame.getByRole("status")
+  await expect(explanation).toContainText("600")
+  await expect(explanation).toContainText("50%")
+  await expect(explanation).toContainText("$0.0036")
+  await expect(explanation.getByRole("button", { name: "Inspect event 7" })).toHaveCount(0)
+  await frame.getByRole("button", { name: "Inspect event 4" }).click()
+  await expect(tab("Waterfall")).toHaveAttribute("aria-selected", "true")
+  await page.reload()
+  await expect(frame.getByRole("button", { name: /^Event 4\b/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  )
+  await frame.getByRole("link", { name: "Open source event 4" }).click()
+  await expect(page.locator("#excerpt")).toContainText("expected 8 rows, got 7")
+  await expect(page).toHaveURL(root + "#event-4")
+  expect(errors).toEqual([])
+})
+
+test("offers a keyboard-operated local example, including citation practice and safe text", async ({
+  page,
+}) => {
+  const errors = await visit(page, "#desktop")
+  const frame = page.locator("#workspace")
+  const overview = frame.getByRole("tab", { name: "Overview" })
+  await overview.focus()
+  await page.keyboard.press("End")
+  await expect(frame.getByRole("tab", { name: "Sandbox" })).toBeFocused()
+  const field = frame.getByLabel("Evidence event")
+  await field.selectOption("8")
+  await frame.getByRole("button", { name: "Check citation" }).click()
+  await expect(frame.getByRole("status")).toContainText("exit")
+  await field.selectOption("6")
+  await frame.getByRole("button", { name: "Check citation" }).click()
+  await expect(frame.getByRole("status")).toContainText("8 rows verified")
+  await frame.getByRole("tab", { name: "Teacher" }).click()
+  const input = frame.getByLabel("Ask about the example")
+  await input.fill("<img src=x onerror=alert()>")
+  await input.press("Enter")
+  await expect(frame.locator('img[src="x"]')).toHaveCount(0)
+  await expect(frame.getByRole("status")).toContainText("example")
+  await frame.getByRole("tab", { name: "Graph" }).click()
+  await frame.getByRole("button", { name: "Select event 6 · Row check", exact: true }).click()
+  await expect(frame).toContainText("8 rows verified")
+  await frame.getByRole("tab", { name: "Overview" }).click()
+  await frame.getByRole("button", { name: "Inspect the failed import" }).click()
+  await expect(frame.getByRole("tab", { name: "Graph" })).toHaveAttribute("aria-selected", "true")
+  await expect(frame).toContainText("expected 8 rows, got 7")
+  expect(errors).toEqual([])
+})
+
+test("puts phone actions before the evidence and fits every live panel", async ({ page }) => {
+  const errors = await visit(page)
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+    [740, 375],
+    [860, 960],
+    [1200, 820],
+    [1580, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => {
+      window.scrollTo(0, 0)
+      return document.fonts.ready
+    })
+    if (width <= 430) {
+      const link = await page.getByRole("link", { name: "Explore the run" }).boundingBox()
+      const example = await page.locator(".work").boundingBox()
+      expect(link!.y).toBeLessThan(height * 0.6)
+      expect(link!.y + link!.height).toBeLessThan(example!.y)
+    }
+    const frame = page.locator("#workspace")
+    for (const tab of await frame.getByRole("tab").all()) {
+      await tab.click()
+      const name = await tab.innerText()
+      await expect(tab).toHaveAttribute("aria-selected", "true")
+      const overflow = await frame.evaluate((el) =>
+        Math.max(document.documentElement.scrollWidth - innerWidth, el.scrollWidth - el.clientWidth),
+      )
+      expect(overflow, name + " " + width).toBeLessThanOrEqual(1)
+    }
+  }
+  expect(errors).toEqual([])
+})
+test("draws both measured durations at the correct scale without overflowing the time axis", async ({
+  page,
+}) => {
+  const errors = await visit(page, "#preview-waterfall-4")
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 820 })
+    const spans = await page.locator(".demo-span").evaluateAll((items) =>
+      items.map((rect) => {
+        const rail = rect.closest(".demo-rail")!.getBoundingClientRect()
+        const mark = rect.getBoundingClientRect()
+        return [mark.width / rail.width, (mark.right - rail.x) / rail.width]
+      }),
+    )
+    expect(spans).toHaveLength(2)
+    for (const [i, [duration, end]] of [
+      [980, 3750],
+      [740, 6250],
+    ].entries()) {
+      expect(spans[i][0]).toBeCloseTo(duration / 8750, 3)
+      expect(spans[i][1]).toBeCloseTo(end / 8750, 3)
+    }
+    await page
+      .locator("#workspace")
+      .getByRole("button", { name: /^Event 6\b/ })
+      .click()
+    await expect(page.locator("#demo-source")).toHaveAttribute("href", "#event-6")
+    await page
+      .locator("#workspace")
+      .getByRole("button", { name: /^Event 4\b/ })
+      .click()
+  }
+  await page.locator("#tour-usage").click()
+  await page.getByRole("button", { name: "How is this calculated?" }).click()
+  await expect(page.locator("#workspace").getByRole("status")).toContainText("40%")
+  expect(errors).toEqual([])
 })

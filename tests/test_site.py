@@ -1,6 +1,7 @@
 """Check the exact public Pages payload against the generated inventory fixture."""
 
 import html
+import json
 import re
 import shlex
 import struct
@@ -38,6 +39,27 @@ class ProductPage(PrivateHome):
             self.assertEqual(attrs["data-record"], record["summary"])
             self.assertEqual(attrs["data-kind"], record["kind"])
             self.assertEqual(attrs["data-level"], record["level"])
+            self.assertEqual(
+                float(attrs["data-offset"]), record["time"] - expected[0][0]["time"]
+            )
+            if "span" in record:
+                start, end = record["span"]
+                self.assertEqual(
+                    int(attrs["data-duration"]), round((end - start) * 1000)
+                )
+            else:
+                self.assertNotIn("data-duration", attrs)
+            if "usage" in record:
+                self.assertEqual(
+                    json.loads(attrs["data-usage"]),
+                    {
+                        k: v
+                        for k, v in record["usage"].items()
+                        if k not in ("scope", "reports", "partial")
+                    },
+                )
+            else:
+                self.assertNotIn("data-usage", attrs)
 
     def test_no_missing_local_links_or_remote_dependencies(self):
         page = Page()
@@ -76,6 +98,32 @@ class ProductPage(PrivateHome):
             )
         )
         self.assertIn("Developed with AI assistance", page.raw)
+
+    def test_gallery_has_all_eight_desktop_screens_at_declared_size(self):
+        page = Page()
+        screens = [a for tag, a in page.tags if tag == "button" and "data-screen" in a]
+        self.assertCountEqual(
+            [a["data-screen"] for a in screens],
+            [
+                "overview",
+                "graph",
+                "study",
+                "trace",
+                "waterfall",
+                "usage",
+                "teacher",
+                "sandbox",
+            ],
+        )
+        image = next(a for tag, a in page.tags if a.get("id") == "screen")
+        size = (int(image["width"]), int(image["height"]))
+        for screen in screens:
+            name = screen["data-screen"]
+            with self.subTest(name=name):
+                self.assertTrue(screen["data-alt"] and screen["data-caption"])
+                header = (SITE / f"{name}.png").read_bytes()[:24]
+                self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(struct.unpack(">II", header[16:24]), size)
 
     def test_share_preview_matches_the_repository_and_declared_size(self):
         fields = {

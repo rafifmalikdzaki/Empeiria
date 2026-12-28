@@ -12,10 +12,7 @@ const nav = one("#navigation");
 document.documentElement.classList.add("js");
 function toggle(open) {
   menu.setAttribute("aria-expanded", String(open));
-  menu.setAttribute(
-    "aria-label",
-    open ? "Close navigation" : "Open navigation",
-  );
+  menu.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
   nav.classList.toggle("expanded", open);
 }
 menu.addEventListener("click", () => {
@@ -35,9 +32,7 @@ document.addEventListener("click", (event) => {
 document.addEventListener("focusin", (event) => {
   if (!event.target.closest(".site-head")) toggle(false);
 });
-matchMedia("(min-width: 821px)").addEventListener("change", () =>
-  toggle(false),
-);
+matchMedia("(min-width: 821px)").addEventListener("change", () => toggle(false));
 
 const rows = all("[data-record]");
 function display(row, update = true) {
@@ -52,6 +47,7 @@ function display(row, update = true) {
   link.href = "#" + row.id;
   set(link, "Link to event " + n);
   one("#record").dataset.level = row.dataset.level;
+  document.dispatchEvent(new CustomEvent("empeiria:selection", { detail: n }));
   if (update) {
     if (location.hash !== link.hash) history.replaceState(null, "", link.hash);
     const record = one("#record");
@@ -122,9 +118,7 @@ one("#close").addEventListener("click", () => viewer.close());
 viewer.addEventListener("click", (e) => {
   if (e.target === viewer) viewer.close();
 });
-viewer.addEventListener("close", () =>
-  one("#enlarge").focus({ preventScroll: true }),
-);
+viewer.addEventListener("close", () => one("#enlarge").focus({ preventScroll: true }));
 
 const choices = all("[data-answer]");
 const feedback = {
@@ -193,17 +187,9 @@ function draw() {
     const t = i / 105;
     ink.beginPath();
     ink.moveTo(-50, 140 + 350 * t);
-    ink.bezierCurveTo(
-      210,
-      -150 + 930 * t,
-      398,
-      552 - 700 * t,
-      615,
-      42 + 72 * t,
-    );
+    ink.bezierCurveTo(210, -150 + 930 * t, 398, 552 - 700 * t, 615, 42 + 72 * t);
     ink.bezierCurveTo(774, -290 + 900 * t, 875, 280 - 150 * t, 940, 240);
-    ink.strokeStyle =
-      "rgba(157,236,198," + (0.2 + Math.sin(t * Math.PI) * 0.44) + ")";
+    ink.strokeStyle = "rgba(157,236,198," + (0.2 + Math.sin(t * Math.PI) * 0.44) + ")";
     ink.lineWidth = i % 10 === 0 ? 1.45 : 0.77;
     ink.stroke();
   }
@@ -211,24 +197,9 @@ function draw() {
     const t = i / 117;
     ink.beginPath();
     ink.moveTo(-80, 635 + 313 * t);
-    ink.bezierCurveTo(
-      125,
-      160 + 760 * t,
-      368,
-      916 - 76 * t,
-      580,
-      593 - 230 * t,
-    );
-    ink.bezierCurveTo(
-      660,
-      467 - 110 * t,
-      766,
-      330 + 536 * t,
-      933,
-      337 + 160 * t,
-    );
-    ink.strokeStyle =
-      "rgba(187,241,184," + (0.22 + Math.sin(t * Math.PI) * 0.59) + ")";
+    ink.bezierCurveTo(125, 160 + 760 * t, 368, 916 - 76 * t, 580, 593 - 230 * t);
+    ink.bezierCurveTo(660, 467 - 110 * t, 766, 330 + 536 * t, 933, 337 + 160 * t);
+    ink.strokeStyle = "rgba(187,241,184," + (0.22 + Math.sin(t * Math.PI) * 0.59) + ")";
     ink.lineWidth = i % 10 === 0 ? 1.35 : 0.84;
     ink.stroke();
   }
