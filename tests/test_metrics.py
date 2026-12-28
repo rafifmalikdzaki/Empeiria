@@ -219,6 +219,93 @@ class Metrics(PrivateHome):
         self.assertEqual(v["usage"]["cache_read_tokens"], 20)
         self.assertEqual(v["usage"]["reports"], 3)
 
+    def test_anonymous_stream_preserves_turns_and_late_counters_after_a_tool(self):
+        v = imported(
+            ndjson(
+                header("events"),
+                event(
+                    "call",
+                    step={
+                        "source": "agent",
+                        "content": [{"action_id": "a"}],
+                        "actions": [{"action_id": "a", "name": "check"}],
+                        "metrics": {"input_tokens": 20, "output_tokens": 1},
+                    },
+                ),
+                event("reply", action={"action_id": "a", "output": [{"text": "ok"}]}),
+                event(
+                    "late", step={"source": "agent", "metrics": {"output_tokens": 5}}
+                ),
+                event(
+                    "answer",
+                    step={
+                        "source": "agent",
+                        "content": [{"text": "Finished"}],
+                        "metrics": {"input_tokens": 30, "output_tokens": 2},
+                    },
+                ),
+            )
+        )
+        self.assertEqual(v["usage"]["input_tokens"], 50)
+        self.assertEqual(v["usage"]["output_tokens"], 7)
+        self.assertEqual(v["usage"]["reports"], 2)
+
+    def test_late_metrics_without_an_id_replace_the_last_tagged_turn(self):
+        v = imported(
+            ndjson(
+                header("events"),
+                event(
+                    "start",
+                    response_id="turn",
+                    step={
+                        "source": "agent",
+                        "content": [{"text": "First"}],
+                        "metrics": {"input_tokens": 9, "output_tokens": 1},
+                        "stop_reason": "end_turn",
+                    },
+                ),
+                event(
+                    "finish", step={"source": "agent", "metrics": {"output_tokens": 6}}
+                ),
+                event("new", step={"source": "agent", "content": [{"text": "Next"}]}),
+                event(
+                    "update", step={"source": "agent", "metrics": {"input_tokens": 12}}
+                ),
+            )
+        )
+        self.assertEqual(v["usage"]["input_tokens"], 21)
+        self.assertEqual(v["usage"]["output_tokens"], 6)
+        self.assertEqual(v["usage"]["reports"], 2)
+
+    def test_trajectory_metric_patches_preserve_prior_fields_and_explicit_zero(self):
+        v = imported(
+            ndjson(
+                header("events"),
+                event(
+                    "counter",
+                    trajectory={
+                        "final_metrics": {
+                            "total_input_tokens": 42,
+                            "total_cost_usd": 0.1,
+                        }
+                    },
+                ),
+                event(
+                    "update",
+                    trajectory={
+                        "final_metrics": {
+                            "total_input_tokens": None,
+                            "total_output_tokens": 6,
+                            "total_cost_usd": 0,
+                        }
+                    },
+                ),
+            )
+        )
+        self.assertEqual(v["usage"]["input_tokens"], 42)
+        self.assertEqual(v["usage"]["output_tokens"], 6)
+        self.assertEqual(v["usage"]["cost_usd"], 0)
+
     def test_copied_steps_are_excluded_from_project_spend_even_with_final_totals(self):
         v = imported(
             ndjson(

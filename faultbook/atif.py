@@ -115,7 +115,10 @@ def _snapshots(records):
     """Put each merged usage report at its last update, keeping all event slices."""
     latest = {}
     starts = {}
-    turn = 0
+    responses = {}
+    owners = {}
+    current = recent = None
+    closed = False
 
     def merge(key, item):
         raw = item.get("metrics")
@@ -127,23 +130,61 @@ def _snapshots(records):
             latest[key] = item
         if item.get("start_time"):
             starts[key] = item["start_time"]
-        if item.get("end_time") and key in starts:
-            item.setdefault("start_time", starts[key])
+        if item.get("end_time") and key in starts and not item.get("start_time"):
+            item["start_time"] = starts[key]
 
-    for ref, event in records:
+    for index, (ref, event) in enumerate(records):
+        if "step" not in event and "action" not in event:
+            continue
         step = _object(event.get("step", {}))
+        response = ref.get("response_id")
+        if response is not None:
+            response = _id(response)
+        action = _object(event["action"]) if "action" in event else None
+        if action is not None:
+            aid = _id(action["action_id"])
+            # A tool update belongs to its launch, even after another turn began.
+            if aid in owners:
+                merge(("action", aid), action)
+                if owners[aid] == current:
+                    closed = True
+                continue
+
+        # ATIF event folding R3–R10. Keep records in source order. Only the
+        # counter snapshots need to follow the turn across slices.
         if step.get("source") in ("user", "system"):
-            turn += 1
+            current = None
+            owner = index
+        elif response in responses:
+            owner = responses[response]
+        elif (
+            response is None
+            and recent is not None
+            and step
+            and (step.get("metrics") is not None or step.get("stop_reason") is not None)
+            and not step.get("content")
+            and not step.get("actions")
+        ):
+            # A late counter can arrive after a stop or tool result.
+            owner = recent
+        else:
+            if current is None or closed or response is not None:
+                current = recent = index
+                closed = False
+            owner = current
+            if response is not None:
+                responses[response] = owner
         if step:
-            response = ref.get("response_id")
-            merge(("step", _id(response) if response is not None else turn), step)
-            if step.get("stop_reason") is not None:
-                turn += 1
+            merge(("step", owner), step)
+            if owner == current and step.get("stop_reason") is not None:
+                closed = True
         actions = _items(step.get("actions", []))
-        if "action" in event:
-            actions.append(_object(event["action"]))
-        for action in actions:
-            merge(("action", _id(action["action_id"])), action)
+        if action is not None:
+            actions.append(action)
+        for declared in actions:
+            aid = _id(declared["action_id"])
+            owners[aid] = owner
+            merge(("action", aid), declared)
 
 
 @dataclass
@@ -475,7 +516,11 @@ def _current(meta, lines):
             if "trajectory" in evt:
                 patch = _object(evt["trajectory"])
                 agent = {**run.header.get("agent", {}), **patch.get("agent", {})}
-                run.header.update(patch, agent=agent)
+                totals = run.header.get("final_metrics", {})
+                updates = patch.get("final_metrics")
+                if isinstance(updates, dict):
+                    totals.update({k: v for k, v in updates.items() if v is not None})
+                run.header.update(patch, agent=agent, final_metrics=totals)
             run.records.append((ref, evt))
         elif kind == "trajectory":
             if tid in runs:
