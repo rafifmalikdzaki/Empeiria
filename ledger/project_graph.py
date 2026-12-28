@@ -1,7 +1,5 @@
 """A reproducible, project-local graph. Edges are observations, never inferred causes."""
 
-import hashlib
-import json
 import re
 from collections import defaultdict
 
@@ -11,6 +9,7 @@ from faultbook import inspector, runs
 from . import journal, library
 from .labels import uid
 from .project_events import events, excerpt, paths, searchable, short, statements
+from .projects import digest
 
 _RANK = {"error": 3, "warning": 2, "ok": 1, "info": 0}
 
@@ -37,12 +36,6 @@ def _label(run, evidence):
         short(task or command, 120)
         or f"{short(run.agent, 60) or 'Worker'} · {short(run.run_id, 12) or 'Session'}"
     )
-
-
-def _hash(value):
-    return hashlib.sha256(
-        json.dumps(value, sort_keys=True, ensure_ascii=True).encode()
-    ).hexdigest()
 
 
 class Graph:
@@ -260,7 +253,7 @@ class Graph:
         evidence = [e for e, _ in rows]
         self.evidence.extend(evidence)
         refs = {e["event_id"]: e["id"] for e in evidence}
-        self.fingerprints[sid] = _hash([run.rows, run.damaged])
+        self.fingerprints[sid] = digest([run.rows, run.damaged])
         label = _label(run, evidence)
         anchor = [evidence[0]["id"]]
         end = evidence[-1]["id"]
@@ -403,11 +396,11 @@ class Graph:
             reverse=True,
         )
         graph = {"root": self.root, "nodes": nodes, "edges": edges}
-        fingerprint = _hash(
+        fingerprint = digest(
             [
                 self.project["id"],
                 self.fingerprints,
-                sorted(_hash(n) for n in nodes if n["kind"] == "fault"),
+                sorted(digest(n) for n in nodes if n["kind"] == "fault"),
             ]
         )
         view = {

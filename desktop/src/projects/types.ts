@@ -9,7 +9,7 @@ export type Project = {
   modified: number | null
   version: number
 }
-export type Index = { projects: Project[]; revision: string }
+export type Index = { projects: (Project & { revision: string })[]; revision: string }
 export type Member = Entry & { id: string; automatic: string; project: string; manual: boolean }
 export type Members = { version: number; sessions: Member[] }
 export type Run = Member & {

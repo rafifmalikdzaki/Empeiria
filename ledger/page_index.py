@@ -28,34 +28,6 @@ _CHECKSUM = "user.empeiria.project-checksum"
 _DATABASE_ERRORS = (sqlite3.Error, zlib.error, OSError, ValueError, KeyError, TypeError)
 
 
-def _version(directory, project):
-    """Changes to a linked hook also invalidate its parent wrapper."""
-    digest = project_graph._hash
-    children = digest(
-        [
-            directory.files[e.name]
-            for e in directory.entries.values()
-            if e.capture in {"hook", "event"}
-        ]
-    )
-    parents = digest(sorted(directory.parents))
-    stamps = {}
-    for sid, member in directory.sessions.items():
-        if member["project"] != project["id"]:
-            continue
-        extra = (
-            children
-            if member["capture"] == "wrapper"
-            else parents
-            if member["capture"] in {"hook", "event"}
-            else None
-        )
-        stamps[sid] = digest(
-            [member, directory.files[sid[2:] + ".jsonl"], extra, directory.reviews]
-        )
-    return digest([project, stamps, list(stamps)]), stamps
-
-
 def _encode(item):
     return json.dumps(item, ensure_ascii=True, separators=(",", ":"))
 
@@ -395,7 +367,7 @@ class Pages:
 @contextmanager
 def index(directory, key, *, overview=True):
     project = directory.get(key)
-    stamp, versions = _version(directory, project)
+    stamp, versions = directory.versions(key)[key]
     name = "p-" + hashlib.sha256(key.encode()).hexdigest()[:32] + ".sqlite"
     with contextlib.ExitStack() as stack:
         cached = folder = None

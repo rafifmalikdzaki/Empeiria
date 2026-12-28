@@ -1,6 +1,7 @@
 """Project membership is a reversible index over personal session headers."""
 
 import hashlib
+import json
 import os
 from collections import Counter
 
@@ -10,6 +11,12 @@ from faultbook.redact import clean
 from . import journal
 
 _CHILD = {"hook", "event"}
+
+
+def digest(value):
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, ensure_ascii=True).encode()
+    ).hexdigest()
 
 
 def version(request):
@@ -65,6 +72,7 @@ class Directory:
         self.parents = set()
         self.files = {}
         self.reviews = []
+        self.overlays = []
         stamp = hashlib.sha256()
         try:
             with store.directory() as folder:
@@ -86,6 +94,12 @@ class Directory:
                         stamp.update(repr(identity).encode())
                         if name in {"labels.jsonl", "faults.jsonl", "reviews.jsonl"}:
                             self.reviews.append(identity)
+                        if name in {
+                            "teacher_settings.jsonl",
+                            "project_studies.jsonl",
+                            "sections.jsonl",
+                        }:
+                            self.overlays.append(identity)
         except FileNotFoundError:
             pass
         self.revision = stamp.hexdigest()[:24]
@@ -156,10 +170,41 @@ class Directory:
             raise ValueError("unknown project")
         return self.projects[key]
 
+    def versions(self, key=None):
+        """Compute cache and desktop revisions from the same dependencies in one pass."""
+        groups = {pid: {} for pid in self.projects if key is None or pid == key}
+        children = digest(
+            [self.files[e.name] for e in self.entries.values() if e.capture in _CHILD]
+        )
+        parents = digest(sorted(self.parents))
+        for sid, member in self.sessions.items():
+            pid = member["project"]
+            if pid not in groups:
+                continue
+            # Mixed hook files can contain events attached to several wrappers.
+            # Losing a unique parent must remove previously attached records.
+            extra = None
+            if member["capture"] == "wrapper" and member["run_id"] in self.parents:
+                extra = children
+            elif member["capture"] in _CHILD:
+                extra = parents
+            groups[pid][sid] = digest(
+                [member, self.files[sid[2:] + ".jsonl"], extra, self.reviews]
+            )
+        return {
+            pid: (digest([self.projects[pid], stamps, list(stamps)]), stamps)
+            for pid, stamps in groups.items()
+        }
+
     def index(self):
+        versions = self.versions()
+        items = [
+            {**p, "revision": digest([versions[key][0], self.overlays])[:24]}
+            for key, p in self.projects.items()
+        ]
         return {
             "projects": sorted(
-                self.projects.values(),
+                items,
                 key=lambda p: (
                     p["id"] == project_id.UNASSIGNED,
                     -(p["modified"] or 0),

@@ -253,3 +253,31 @@ test("a narrow project fills its workspace, leaves citations tappable and expose
   await page.keyboard.press("End")
   await expect(tab(page, "Sections")).toBeInViewport({ ratio: 0.99 })
 })
+
+test("keeps the current project and skips reloading its graph when another checkout changes", async ({
+  page,
+}) => {
+  let lists = 0
+  const opened: string[] = []
+  await page.route("**/__example", async (route) => {
+    const body = route.request().postDataJSON()
+    if (body.op === "project") opened.push(body.project)
+    if (body.op !== "projects") return route.continue()
+    const response = await route.fetch()
+    const index = await response.json()
+    const first = { ...index.projects[0], revision: "same" }
+    const other = { ...first, id: "other", name: "New activity", revision: "newer" }
+    lists++
+    return route.fulfill({
+      response,
+      json: { ...index, revision: String(lists), projects: lists === 1 ? [first] : [other, first] },
+    })
+  })
+  await open(page)
+  await tab(page, "Study").click()
+  await expect(title(page, "Project study")).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await expect(button(page, "Open project New activity")).toBeVisible()
+  await expect(title(page, "Project study")).toBeVisible()
+  expect(opened).toHaveLength(1)
+})

@@ -13,9 +13,14 @@ export function useProjects(active: boolean, revision: number) {
   const list = useRequest<Index>(active ? { op: "projects" } : null, `${tick}.${revision}`)
   const items = list.data?.projects ?? []
   const current = items.find((p) => p.id === picked) ?? items[0]
+  // An incoming session can reorder the directory while a study or lesson is open.
+  const initial = current?.id
+  useEffect(() => {
+    if (active && picked === null && initial) setPicked(initial)
+  }, [active, picked, initial])
   const project = useRequest<View>(
     active && current ? { op: "project", project: current.id, outline: true } : null,
-    `${revision}.${list.data?.revision}`,
+    `${revision}.${current?.revision ?? list.data?.revision}`,
   )
   const refresh = () => setTick((t) => t + 1)
   useEffect(() => {

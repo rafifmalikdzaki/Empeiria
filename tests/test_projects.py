@@ -83,6 +83,53 @@ class Projects(PrivateHome):
         self.send("run_start", run="git", project="Checkout", checkout_id="a" * 24)
         self.assertIsNone(self.catalog()["Checkout"]["recording_label"])
 
+    def test_project_revisions_scope_new_work_and_track_desktop_changes(self):
+        self.send("run_start", run="one", project="A", capture="wrapper")
+        self.send("run_start", run="two", project="B", capture="wrapper")
+        first = self.catalog()
+        self.send("output", run="one", text="in progress", capture="wrapper")
+        second = self.catalog()
+        self.assertNotEqual(first["A"]["revision"], second["A"]["revision"])
+        self.assertEqual(first["B"]["revision"], second["B"]["revision"])
+        self.ask("project_rename", project=second["A"]["id"], name="Garden", version=0)
+        third = self.catalog()
+        self.assertNotEqual(second["A"]["revision"], third["Garden"]["revision"])
+        self.assertEqual(second["B"]["revision"], third["B"]["revision"])
+        self.ask(
+            "project_section",
+            project=third["B"]["id"],
+            title="Ideas",
+            body="Review",
+            version=0,
+        )
+        self.assertNotEqual(third["B"]["revision"], self.catalog()["B"]["revision"])
+
+    def test_new_ambiguous_wrapper_detaches_the_hook_even_after_a_clean_exit(self):
+        self.send("run_start", run="shared", project="A", capture="wrapper")
+        with patch.dict(os.environ, FAULT_RUN_ID="shared"):
+            self.send(
+                "check", run="child", name="before", capture="hook", project="Extras"
+            )
+        self.send("run_end", "ok", run="shared", exit_code=0, capture="wrapper")
+        app = self.catalog()["A"]["id"]
+        self.assertEqual(self.ask("project", project=app)["stats"]["checks"], 1)
+        self.send(
+            "run_start", agent="other", run="shared", project="B", capture="wrapper"
+        )
+        for name in ("A", "B"):
+            self.assertEqual(
+                self.ask("project", project=self.catalog()[name]["id"])["stats"][
+                    "checks"
+                ],
+                0,
+            )
+        self.assertEqual(
+            self.ask("project", project=self.catalog()["Extras"]["id"])["stats"][
+                "checks"
+            ],
+            1,
+        )
+
     def test_linked_hook_is_not_a_second_session(self):
         self.send("run_start", run="p", project="Calendar", capture="wrapper")
         with patch.dict(os.environ, FAULT_RUN_ID="p"):
