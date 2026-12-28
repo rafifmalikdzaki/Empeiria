@@ -109,6 +109,7 @@ def bench(n, length, reps):
     cold, view, size = timed("project", project=key)
     assert view["stats"]["events"] == n * length
     opened = [timed("project", project=key)[0] for _ in range(reps)]
+    outlines = [timed("project", project=key, outline=True) for _ in range(reps)]
     latency = []
     prompts = []
     hit = False
@@ -147,6 +148,8 @@ def bench(n, length, reps):
         "median_ask_ms": statistics.median(latency),
         "one_change_ms": update,
         "detail_bytes": size,
+        "outline_bytes": outlines[0][2],
+        "median_outline_ms": statistics.median(o[0] for o in outlines),
         "question_input_bytes": prompts,
         "canary_cited": hit,
     }

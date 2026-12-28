@@ -136,6 +136,9 @@ def events(run, session):
                 "status": top["status"],
                 "role": role if role in _ROLES else None,
                 "summary": short(" · ".join(excerpt(f) for f in facts)) or excerpt(top),
+                "statements": [
+                    value for fact in facts for _, value in statements(fact)
+                ],
             },
             facts,
         )

@@ -290,12 +290,18 @@ def dispatch(req):
         "project_archive",
         "project_ask",
         "project_search",
+        "project_sources",
+        "project_trajectory",
     }:
         from teach import local, projects
 
         from . import page_index, project_study, sections
 
         with page_index.index(directory, req.get("project")) as pages:
+            if action == "project_sources":
+                return pages.sources(req.get("refs"))
+            if action == "project_trajectory":
+                return pages.trajectory(req)
             if action == "project_search":
                 return {
                     "matches": pages.search(
@@ -310,5 +316,5 @@ def dispatch(req):
             if action in {"project_section", "project_archive"}:
                 return sections.save(pages.view, req)
             pages.view["teacher"] = {"local_model": local.available()}
-            return pages.complete()
+            return pages.outline() if req.get("outline") is True else pages.complete()
     raise ValueError("unknown project action")

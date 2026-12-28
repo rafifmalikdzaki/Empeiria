@@ -172,6 +172,40 @@ class Pages(PrivateHome):
         [path] = (self.home / "index").glob("*.sqlite")
         return path
 
+    def test_outline_reads_sources_on_demand_and_session_pages_are_bounded(self):
+        for i in range(211):
+            self.send("output", run="two", text=f"Record number {i}")
+        full = self.ask()
+        compact = self.ask(outline=True)
+        self.assertEqual(full["summary"], compact["summary"])
+        self.assertEqual(full["stats"], compact["stats"])
+        self.assertLess(len(compact["evidence"]), 100)
+        first = next(s for s in full["runs"] if s["run_id"] == "two")
+        page = self.ask("project_trajectory", run=first["id"], offset=50)
+        self.assertEqual(page["total"], first["events"])
+        self.assertEqual(page["events"][0]["number"], 51)
+        self.assertEqual(len(page["events"]), 50)
+        hit = self.ask(
+            "project_trajectory", run=first["id"], offset=0, query="violet canary"
+        )
+        self.assertEqual(hit["total"], 1)
+        self.assertIn("violet canary", hit["events"][0]["summary"])
+        checks = self.ask("project_trajectory", run=first["id"], filter="check")
+        self.assertEqual(checks["total"], 2)
+        refs = [e["id"] for e in reversed(page["events"][:4])]
+        found = self.ask("project_sources", refs=refs)
+        self.assertEqual([e["id"] for e in found["events"]], refs)
+        for args in ({"refs": ["bad"]}, {"refs": refs * 26}, {"refs": "bad"}):
+            with self.assertRaises(ValueError):
+                self.ask("project_sources", **args)
+        for args in (
+            {"run": "bad"},
+            {"run": first["id"], "filter": "oops"},
+            {"run": first["id"], "offset": -1},
+        ):
+            with self.assertRaises(ValueError):
+                self.ask("project_trajectory", **args)
+
     def test_unsafe_cache_is_bypassed_and_concurrent_queries_agree(self):
         outsider = self.root / "outside"
         outsider.mkdir()

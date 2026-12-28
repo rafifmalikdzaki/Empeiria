@@ -22,7 +22,7 @@ from . import journal, project_graph
 from .project_events import short
 
 # Bump for any change to event excerpts, graph rules, or the storage layout.
-_VERSION = 1
+_VERSION = 2
 _APPLICATION = 0x45504A31
 _CHECKSUM = "user.empeiria.project-checksum"
 _DATABASE_ERRORS = (sqlite3.Error, zlib.error, OSError, ValueError, KeyError, TypeError)
@@ -82,7 +82,7 @@ def _new():
         pragma user_version={_VERSION};
         create table overview(stamp text, header blob);
         create table sessions(sid text primary key, stamp text, fragment blob);
-        create table events(ref text primary key, sid text, num integer, payload text);
+        create table events(ref text primary key, sid text, num integer, payload text, kind text, level text, explained integer);
         create unique index position on events(sid,num);
     """)
     try:
@@ -157,8 +157,16 @@ def _publish(db, folder, name):
 
 def _insert(db, event, extra):
     row = db.execute(
-        "insert into events values (?,?,?,?)",
-        (event["id"], event["run"], event["number"], _encode(event)),
+        "insert into events values (?,?,?,?,?,?,?)",
+        (
+            event["id"],
+            event["run"],
+            event["number"],
+            _encode(event),
+            event["kind"],
+            event["level"],
+            int(bool(event.get("statements"))),
+        ),
     )
     heading = event["kind"].replace("_", " ") + " " + event["summary"]
     db.execute(
@@ -240,6 +248,83 @@ class Pages:
                 e for sid in self.versions for e in _events(self.db, sid)
             ]
         return self.view
+
+    def outline(self):
+        refs = {r: None for line in self.view["summary"] for r in line["refs"][:4]}
+        for run in self.view["runs"][:4]:
+            for (ref,) in self.db.execute(
+                "select ref from events where sid=? order by num limit 36", (run["id"],)
+            ):
+                refs[ref] = None
+        return {**self.view, "evidence": self.resolve(refs)}
+
+    def sources(self, refs):
+        if (
+            not isinstance(refs, list)
+            or len(refs) > 100
+            or any(not isinstance(r, str) or len(r) > 80 for r in refs)
+        ):
+            raise ValueError("invalid page of citations")
+        events = self.resolve(refs)
+        if len(events) != len(refs):
+            raise ValueError("a cited event is missing")
+        return {"events": events}
+
+    def trajectory(self, req):
+        sid = req.get("run")
+        kind = req.get("filter", "all")
+        query = req.get("query", "")
+        offset = req.get("offset", 0)
+        if (
+            not isinstance(sid, str)
+            or sid not in self.versions
+            or kind
+            not in (
+                "all",
+                "diagnostics",
+                "statements",
+                "file_change",
+                "check",
+                "tool_result",
+                "message",
+            )
+            or not isinstance(query, str)
+            or len(query) > 600
+            or type(offset) is not int
+            or not 0 <= offset <= 2**31
+        ):
+            raise ValueError("invalid trajectory request")
+        query = text(query.strip())
+        clause = " from events e"
+        values = [sid]
+        if query:
+            clause += " join words w on e.rowid=w.rowid"
+        clause += " where e.sid=?"
+        if kind == "diagnostics":
+            clause += " and e.level in ('warning','error')"
+        elif kind == "statements":
+            clause += " and e.explained=1"
+        elif kind != "all":
+            clause += " and e.kind=?"
+            values.append(kind)
+        if query:
+            clause += (
+                " and instr(lower(e.num||' '||w.heading||' '||w.body), lower(?))>0"
+            )
+            values.append(query)
+        total = self.db.execute("select count(*)" + clause, values).fetchone()[0]
+        fields = "select e.payload,w.body" if query else "select e.payload,''"
+        rows = self.db.execute(
+            fields + clause + " order by e.num limit 50 offset ?", [*values, offset]
+        )
+        events = []
+        for payload, body in rows:
+            event = json.loads(payload)
+            pos = body.casefold().find(query.casefold()) if query else -1
+            if pos >= 0 and query.casefold() not in event["summary"].casefold():
+                event["summary"] = "…" + short(body[max(0, pos - 68) :], 390)
+            events.append(event)
+        return {"events": events, "total": total}
 
     def resolve(self, refs):
         result = []
