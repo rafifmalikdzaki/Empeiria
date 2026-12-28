@@ -24,6 +24,47 @@ def original(value, truncate=True):
 
 
 class FastPaths(unittest.TestCase):
+    def test_reuse_only_key_classifications_within_each_clean_call(self):
+        entries = [
+            {
+                "output": f"token=fake-{i}",
+                "access_token": ["would leak"],
+                "body": {"output": ["--cookie", "fake-value", "test"]},
+                "note token=sample": "other",
+            }
+            for i in range(50)
+        ]
+        expected = [
+            {
+                "output": "token=[REDACTED]",
+                "access_token": "[REDACTED]",
+                "body": {"output": ["--cookie", "[REDACTED]", "test"]},
+                "note token=[REDACTED]": "other",
+            }
+            for _ in entries
+        ]
+        with patch.object(redact, "text", wraps=redact.text) as log:
+            for n in (1, 2):
+                self.assertEqual(redact.clean(entries), expected)
+                counts = Counter(c.args[0] for c in log.call_args_list)
+                self.assertEqual(counts["output"], n)
+                self.assertEqual(counts["access_token"], n)
+                self.assertEqual(counts["token=fake-18"], n)
+                self.assertEqual(counts["test"], n * len(entries))
+                self.assertEqual(counts["would leak"], 0)
+
+    def test_inert_identifiers_skip_scanning_for_assignment_names(self):
+        class Identifier(str):
+            def lower(self):
+                raise AssertionError("identifier has no possible assignment")
+
+        value = Identifier("e-0902d56ff192a150fe4a")
+        self.assertEqual(redact.text(value), value)
+        for char in "\t\n\r\v\f\x1f \u2000":
+            value = "--token" + char + "example"
+            self.assertEqual(redact.text(value), original(value))
+            self.assertNotIn("example", redact.text(value))
+
     def test_ids_and_inert_messages_do_not_run_substitution_engines(self):
         calls = Counter()
 

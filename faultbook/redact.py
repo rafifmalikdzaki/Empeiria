@@ -51,7 +51,9 @@ def text(value, *, truncate=True):
     spaced = " " in value or "\t" in value
     if spaced and (not value.isascii() or "bearer" in value.lower()):
         value = _AUTH.sub(r"\1 " + MASK, value)
-    if ":" in value or "=" in value or "-" in value:
+    # The command-line form additionally needs whitespace after the option.
+    option = "-" in value and (spaced or not value.isascii() or not value.isprintable())
+    if ":" in value or "=" in value or option:
         # Non-ASCII case folding and whitespace always take the full path.
         lower = value.lower() if value.isascii() else None
         if lower is None or any(
@@ -86,18 +88,29 @@ def redact_slices(parts):
 
 
 def clean(value, *, truncate=True):
+    # Share only short, unchanged field names for this one traversal.
+    # Never cache a value, a masked label or anything across requests.
+    return _clean(value, truncate, {})
+
+
+def _clean(value, truncate, fields):
     if isinstance(value, dict):
-        return {
-            text(k, truncate=truncate): MASK
-            if _SECRET_KEY.search(k)
-            else clean(v, truncate=truncate)
-            for k, v in value.items()
-        }
+        result = {}
+        for key, item in value.items():
+            masked = fields.get(key)
+            name = key
+            if masked is None:
+                name = text(key, truncate=truncate)
+                masked = _SECRET_KEY.search(key) is not None
+                if key == name and len(key) <= 64 and len(fields) < 256:
+                    fields[key] = masked
+            result[name] = MASK if masked else _clean(item, truncate, fields)
+        return result
     if isinstance(value, list):
         result = []
         mask_next = False
         for item in value:
-            result.append(MASK if mask_next else clean(item, truncate=truncate))
+            result.append(MASK if mask_next else _clean(item, truncate, fields))
             mask_next = (
                 isinstance(item, str)
                 and item.startswith("-")
