@@ -459,9 +459,11 @@ def ask(pages, req):
             for i, e in enumerate(evidence, 1)
         ]
         try:
-            result = local.answer(
+            result, usage = local.answer(
                 query, [p[:256] for p in previous[-2:]], guide["text"][:900], excerpts
             )
+            if usage:
+                guide["usage"] = usage
             _apply(guide, result, evidence)
         except (OSError, ValueError, TypeError, RecursionError, OverflowError):
             guide["fallback"] = True

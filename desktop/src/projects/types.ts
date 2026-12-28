@@ -152,6 +152,7 @@ export type Reply = {
   fallback: boolean
   model_refs: string[]
   principle?: string
+  usage?: { prompt_tokens: number; completion_tokens: number }
 }
 export const tabs = ["Overview", "Study", "Knowledge graph", "Trajectories", "Sections"] as const
 export type Pane = (typeof tabs)[number]

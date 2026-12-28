@@ -120,11 +120,14 @@ class Teacher(PrivateHome):
             "practice": "Which event records the exit?",
             "sources": [1],
         }
-        with patch("teach.local.answer", return_value=answer) as generate:
+        usage = {"prompt_tokens": 300, "completion_tokens": 41}
+        with patch("teach.local.answer", return_value=(answer, usage)) as generate:
             self.ask("Did it pass?")
             self.assertFalse(generate.called)
             out = self.ask("Did it pass? token=fake-value", mode="model")
             self.assertEqual(out["source"], "model")
+            self.assertEqual(out["usage"], usage)
+            self.assertNotIn("usage", self.ask("Did it pass?"))
             self.assertTrue(out["unverified"])
             self.assertIn("Use the exit", out["lesson"])
             self.assertFalse(set(out["model_refs"]) - set(refs))
@@ -138,6 +141,7 @@ class Teacher(PrivateHome):
             {**answer, "sources": [True]},
             {**answer, "sources": []},
             {**answer, "tool": "read"},
+            {**answer, "usage": usage},
             {**answer, "lesson": "<think>private</think>"},
             {**answer, "lesson": "token=fake-value"},
             {
@@ -148,7 +152,10 @@ class Teacher(PrivateHome):
             {**answer, "practice": "The task was successful."},
             None,
         ):
-            with self.subTest(bad=bad), patch("teach.local.answer", return_value=bad):
+            with (
+                self.subTest(bad=bad),
+                patch("teach.local.answer", return_value=(bad, None)),
+            ):
                 out = self.ask("Did it pass?", mode="model")
                 self.assertEqual(out["source"], "guide")
                 self.assertTrue(out["fallback"])

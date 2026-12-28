@@ -281,3 +281,26 @@ test("keeps the current project and skips reloading its graph when another check
   await expect(title(page, "Project study")).toBeVisible()
   expect(opened).toHaveLength(1)
 })
+
+test("shows reported local token counts once when reusing a lesson", async ({ page }) => {
+  await page.route("**/__example", async (route) => {
+    const body = route.request().postDataJSON()
+    if (body.op !== "project_ask") return route.continue()
+    const response = await route.fetch()
+    const answer = await response.json()
+    await route.fulfill({
+      response,
+      json: { ...answer, source: "model", usage: { prompt_tokens: 380, completion_tokens: 62 } },
+    })
+  })
+  await open(page)
+  await button(page, "Ask teacher").click()
+  const ask = page.getByRole("textbox", { name: "Ask about this project" })
+  for (const count of [1, 2]) {
+    await ask.fill("Did it pass?")
+    await ask.press("Enter")
+    await expect(page.getByText("Try this", { exact: true })).toHaveCount(count)
+    await expect(page.getByText("380 input tokens · 62 output tokens")).toHaveCount(1)
+  }
+  await expect(page.getByText(/Reusing the previous answer/)).toBeVisible()
+})

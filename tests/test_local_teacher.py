@@ -1,4 +1,5 @@
 import http.client
+import json
 import os
 import socket
 from pathlib import Path
@@ -64,6 +65,31 @@ class LocalRuntime(PrivateHome):
         child.terminate.assert_called_once()
         child.wait.assert_called_once()
         self.assertFalse(Path(kwargs["cwd"]).exists())
+
+    def test_usage_comes_only_from_valid_runtime_counts(self):
+        child = MagicMock()
+        child.poll.return_value = None
+        data = {
+            "choices": [
+                {"message": {"content": json.dumps({"lesson": "Check the input."})}}
+            ]
+        }
+        valid = {"prompt_tokens": 380, "completion_tokens": 62}
+        for raw, expected in (
+            ({**valid, "debug": "sensitive"}, valid),
+            ({}, None),
+            (None, None),
+            ({**valid, "completion_tokens": True}, None),
+            ({**valid, "prompt_tokens": -100}, None),
+            ({**valid, "completion_tokens": "5"}, None),
+            ({**valid, "prompt_tokens": 10**24}, None),
+        ):
+            with self.subTest(raw=raw), patch.object(transport, "Connection") as link:
+                reply = link.return_value.getresponse.return_value
+                reply.status = 200
+                reply.read.return_value = json.dumps({**data, "usage": raw}).encode()
+                result = transport.request("/private/server.sock", child, b"{}")
+                self.assertEqual(result, ({"lesson": "Check the input."}, expected))
 
     def test_connection_does_not_resolve_or_use_tcp(self):
         with (

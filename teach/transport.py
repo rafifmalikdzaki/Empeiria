@@ -18,6 +18,15 @@ class Connection(http.client.HTTPConnection):
         self.sock.connect(self.path)
 
 
+def _usage(value):
+    fields = ("prompt_tokens", "completion_tokens")
+    if isinstance(value, dict) and all(
+        type(value.get(k)) is int and 0 <= value[k] <= 2**31 - 1 for k in fields
+    ):
+        return {k: value[k] for k in fields}
+    return None
+
+
 def request(path, child, payload):
     deadline = time.monotonic() + 30
     while child.poll() is None and time.monotonic() < deadline:
@@ -34,7 +43,10 @@ def request(path, child, payload):
                 raw = response.read(65537)
                 if len(raw) > 65536:
                     raise ValueError("unexpected response size")
-                return parse(parse(raw)["choices"][0]["message"]["content"])
+                response_data = parse(raw)
+                proposal = parse(response_data["choices"][0]["message"]["content"])
+                # Runtime counters are separate from the model's JSON proposal.
+                return proposal, _usage(response_data.get("usage"))
             if response.status != 503:
                 raise ValueError("local model rejected request")
         except (ConnectionRefusedError, FileNotFoundError):

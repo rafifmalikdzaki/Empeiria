@@ -18,7 +18,7 @@ import {
   PromptInputTextarea,
 } from "../components/prompt-kit/prompt-input"
 import { Sources, useProject } from "./context"
-import type { Reply } from "./types"
+import { count, type Reply } from "./types"
 
 type Turn = {
   fingerprint: string
@@ -194,6 +194,12 @@ export function Teacher({
               <>
                 {t.reused && <small>Same question and evidence. Reusing the previous answer.</small>}
                 {t.reply && <Lesson reply={t.reply} />}
+                {t.reply?.usage && !t.reused && (
+                  <small title="Token counts reported by the local runtime">
+                    {count(t.reply.usage.prompt_tokens, "input token")} ·{" "}
+                    {count(t.reply.usage.completion_tokens, "output token")}
+                  </small>
+                )}
               </>
             )}
             {t.error && <p role="alert">{t.error}</p>}
