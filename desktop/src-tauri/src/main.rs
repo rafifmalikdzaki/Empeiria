@@ -54,7 +54,9 @@ fn engine(payload: Value) -> Result<Value, String> {
             "check_report" => "No eligible fault. Only a complete, linked report with a zero exit and failed validation qualifies.",
             "probe" => "Could not run this test. Check Docker and the local lab image.",
             "sandbox_report" | "sandbox_python" => "Check the draft size, then retry once any current sandbox run finishes.",
-            "ask" => "Could not answer this question. Check the selected mode and try again.",
+            "project_ask" | "ask" => "Could not answer this question. Check the selected mode and try again.",
+            "project_search" => "Search for up to 32 words in the selected project.",
+            "project" | "projects" | "project_trajectory" | "project_sources" => "Could not read this project. Refresh to check for new evidence.",
             _ => INVALID,
         }
         .into());
@@ -75,6 +77,8 @@ fn main() {
         app = app.append_invoke_initialization_script(";window.__EMPEIRIA_SANDBOX__ = true;");
     } else if std::env::args_os().skip(1).any(|arg| arg == "--studies") {
         app = app.append_invoke_initialization_script(";window.__EMPEIRIA_STUDIES__ = true;");
+    } else if std::env::args_os().skip(1).any(|arg| arg == "--projects") {
+        app = app.append_invoke_initialization_script(";window.__EMPEIRIA_PROJECTS__ = true;");
     }
     app.invoke_handler(tauri::generate_handler![request])
         .run(tauri::generate_context!())

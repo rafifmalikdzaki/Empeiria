@@ -74,7 +74,8 @@ class LinuxRelease(unittest.TestCase):
     def test_installed_actions_and_dependency_notices_match_the_release(self):
         expected = {"usr/share/doc/empeiria/notice.txt": b"notice"}
         launcher = (
-            b"[Desktop Entry]\nActions=Sandbox;Studies;\n\n"
+            b"[Desktop Entry]\nActions=Projects;Sandbox;Studies;\n\n"
+            b"[Desktop Action Projects]\nExec=empeiria --projects\n\n"
             b"[Desktop Action Sandbox]\nExec=empeiria --sandbox\n\n"
             b"[Desktop Action Studies]\nExec=empeiria --studies\n"
         )
@@ -100,6 +101,8 @@ class LinuxRelease(unittest.TestCase):
             check(b"wrong")
         with self.assertRaises(ValueError):
             check(None)
+        with self.assertRaises(ValueError):
+            check(b"notice", launcher.replace(b"--projects", b"--wrong"))
         with self.assertRaises(ValueError):
             check(b"notice", launcher.replace(b"--sandbox", b"--other"))
         with self.assertRaises(ValueError):

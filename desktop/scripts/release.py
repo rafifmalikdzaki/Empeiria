@@ -52,9 +52,12 @@ def verify_desktop(archive, notices):
         launcher.read_string(read("usr/share/applications/Empeiria.desktop").decode())
     except configparser.Error:
         raise ValueError("invalid desktop entry") from None
-    if launcher.get("Desktop Entry", "Actions", fallback=None) != "Sandbox;Studies;":
+    if (
+        launcher.get("Desktop Entry", "Actions", fallback=None)
+        != "Projects;Sandbox;Studies;"
+    ):
         raise ValueError("missing desktop actions")
-    for action in ("Sandbox", "Studies"):
+    for action in ("Projects", "Sandbox", "Studies"):
         command = launcher.get(f"Desktop Action {action}", "Exec", fallback=None)
         if command != f"empeiria --{action.lower()}":
             raise ValueError(f"incorrect {action} desktop action")

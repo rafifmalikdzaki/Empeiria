@@ -233,6 +233,42 @@ def sandbox(driver, args, ledger):
 
 
 def check(driver, args, ledger):
+    if args.start_in_projects:
+        driver.visible("Project summary", timeout=8)
+        driver.visible("Knowledge graph")
+        driver.visible("Process outcomes")
+        driver.visible("Local workspace")
+        assert not driver.js("return !!document.querySelector('.answer')")
+        if args.trace:
+            driver.visible("21 events")
+            driver.visible("State database fallback")
+            driver.visible("Skills context budget exceeded")
+        else:
+            driver.visible("8 events")
+            driver.visible("Local index unavailable")
+        driver.shot(args.shot)
+        driver.button("Ask teacher")
+        driver.button("What did the worker leave out?")
+        driver.visible("no exact wording match")
+        driver.visible("Try this")
+        driver.click('button[aria-label="Close teacher"]')
+        driver.button("Explore")
+        driver.visible("Source events")
+        driver.click('button[aria-label="Search project evidence"]')
+        field = 'input[aria-label="Search this project"]'
+        driver.wait(
+            lambda: driver.js("return !!document.querySelector(arguments[0])", field)
+        )
+        driver.fill(field, "state" if args.trace else "source files")
+        driver.click(".pj-search-results .pj-source")
+        driver.visible("Event details")
+        driver.button("Back to project")
+        driver.visible("Source events")
+        print(
+            "Native projects, graph, teacher, search and evidence links passed",
+            flush=True,
+        )
+        return
     if args.start_in_studies:
         driver.visible("Compare patch selection and fault detection", timeout=8)
         driver.visible("Capture study")
@@ -333,6 +369,11 @@ def main():
     parser.add_argument("binary", type=Path)
     launch = parser.add_mutually_exclusive_group()
     launch.add_argument(
+        "--start-in-projects",
+        action="store_true",
+        help="Verify the project dashboard, teacher and timeline links in isolation",
+    )
+    launch.add_argument(
         "--start-in-studies",
         action="store_true",
         help="Verify the study dashboard opens without a session list",
@@ -409,6 +450,22 @@ def main():
             GTK_USE_PORTAL="0",
             NO_AT_BRIDGE="1",
         )
+        if args.start_in_projects and not args.trace:
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-B",
+                    "-c",
+                    (
+                        "from faultbook.inspector import example\n"
+                        "from faultbook.store import append\n"
+                        "for row in example().rows: append(row)"
+                    ),
+                ],
+                check=True,
+                cwd=Path(__file__).resolve().parents[2],
+                env=env,
+            )
         proxy = port()
         endpoint = port()
         driver = Driver(f"http://127.0.0.1:{proxy}")
@@ -430,6 +487,8 @@ def main():
             flags = ["--sandbox"] if args.start_in_sandbox else []
             if args.start_in_studies:
                 flags = ["--studies"]
+            if args.start_in_projects:
+                flags = ["--projects"]
             result = driver.call(
                 "/session",
                 {
