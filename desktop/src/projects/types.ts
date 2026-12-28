@@ -1,4 +1,4 @@
-import { type Entry, type Level } from "../api"
+import { type Entry, type Level, type Timing, type Measurements } from "../api"
 
 export type Project = {
   id: string
@@ -12,22 +12,24 @@ export type Project = {
 export type Index = { projects: (Project & { revision: string })[]; revision: string }
 export type Member = Entry & { id: string; automatic: string; project: string; manual: boolean }
 export type Members = { version: number; sessions: Member[] }
-export type Run = Member & {
-  node: string
-  label: string
-  events: number
-  started: number | null
-  ended: number | null
-  exit_code: number | null
-  incomplete: boolean
-  outcome: "passed" | "failed" | "unknown"
-  warnings: number
-  errors: number
-  answer: string | null
-  end: string
-  coverage: Record<string, string>
-}
-export type Evidence = {
+export type Run = Member &
+  Measurements & {
+    node: string
+    label: string
+    events: number
+    changes: { node: string; ref: string; time: number | null }[]
+    started: number | null
+    ended: number | null
+    exit_code: number | null
+    incomplete: boolean
+    outcome: "passed" | "failed" | "unknown"
+    warnings: number
+    errors: number
+    answer: string | null
+    end: string
+    coverage: Record<string, string>
+  }
+export type Evidence = Timing & {
   id: string
   run: string
   number: number
@@ -154,7 +156,14 @@ export type Reply = {
   principle?: string
   usage?: { prompt_tokens: number; completion_tokens: number }
 }
-export const tabs = ["Overview", "Study", "Knowledge graph", "Trajectories", "Sections"] as const
+export const tabs = [
+  "Overview",
+  "Study",
+  "Knowledge graph",
+  "Trajectories",
+  "Usage",
+  "Sections",
+] as const
 export type Pane = (typeof tabs)[number]
 export const collections: Record<Kind, string> = {
   fault: "Findings",
@@ -174,7 +183,27 @@ export const origins = {
   manual: "Local project",
   unassigned: "No project label",
 }
-export type Panel = { tab: Pane; node?: string; section?: string; run?: string }
+export type Panel = {
+  tab: Pane
+  node?: string
+  section?: string
+  run?: string
+  waterfall?: boolean
+  metered?: boolean
+  event?: number
+  day?: string
+}
 export const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`
 export const origin = (p: Project) =>
   p.origin === "git" ? `Git checkout · ${p.id.slice(-6)}` : origins[p.origin]
+export type TeacherUsage = {
+  questions: number
+  reused: number
+  input: number
+  output: number
+  reports: number
+}
+export const dayOf = (run: Run) => {
+  const t = run.started ?? run.bounds?.[0]
+  return t == null ? undefined : new Date(1000 * t).toISOString().slice(0, 10)
+}

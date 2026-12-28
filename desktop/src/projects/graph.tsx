@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react"
 import { IconButton, Pages } from "../ui"
-import { EventList, KindIcon, types, useProject } from "./context"
+import { EventList, Sources, KindIcon, types, useProject } from "./context"
 import { count, type Entity, type Graph } from "./types"
 import "./graph.css"
 
@@ -250,6 +250,7 @@ function Details({
   const { data, ask, go, edit } = useProject()
   const run = data.runs.find((r) => r.node === focus.id)
   const [limit, set] = useState(10)
+  const [expanded, expand] = useState(false)
   return (
     <aside className="pj-inspect" aria-label="Node details">
       <div className="pj-node-kind">
@@ -284,6 +285,21 @@ function Details({
           </button>
         )}
       </div>
+      {focus.refs.length > 0 && (
+        <div className="pj-records">
+          <div>
+            <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
+              {expanded ? "Hide" : "Show"} recorded evidence
+              <ChevronRight size={13} />
+            </button>
+          </div>
+          {expanded ? (
+            <EventList refs={focus.refs} waterfall />
+          ) : (
+            <Sources refs={focus.refs} limit={3} />
+          )}
+        </div>
+      )}
       <h3>
         Connections <small>{items.length}</small>
       </h3>
@@ -313,10 +329,6 @@ function Details({
           More connections
         </button>
       )}
-      <h3>
-        Source events <small>{focus.refs.length}</small>
-      </h3>
-      <EventList refs={focus.refs} />
     </aside>
   )
 }

@@ -326,3 +326,176 @@ test("exposes visible evidence labels and links tabs to valid panels", async ({ 
     }
   }
 })
+
+test("compares usage, drills into the waterfall and follows the same source", async ({ page }) => {
+  await open(page)
+  await tab(page, "Usage").click()
+  const usage = page.getByRole("region", { name: "Worker usage" })
+  await expect(usage).toContainText("2,000")
+  await expect(usage).toContainText("480")
+  await expect(usage).toContainText("40%")
+  await expect(usage).toContainText("$0.006")
+  await expect(usage).toContainText(/estimated/i)
+  await button(page, "Cost by session").click()
+  await expect(button(page, "Cost by session")).toHaveAttribute("aria-pressed", "true")
+  await button(page, "Show usage events").click()
+  await expect(page.getByLabel("Event type")).toHaveValue("usage")
+  await expect(page.getByText("2 of 8 events", { exact: true })).toBeVisible()
+  const chart = page.getByRole("region", { name: "Execution waterfall" })
+  await expect(chart).toBeVisible()
+  await expect(chart.locator(".wf-span")).toHaveCount(1)
+  await expect(chart.locator(".wf-point")).toHaveCount(1)
+  const fourth = chart.getByRole("button", { name: /^Event 4\b/ })
+  await fourth.click()
+  await expect(fourth).toHaveAttribute("aria-expanded", "true")
+  await expect(chart).toContainText("980 ms")
+  await expect(chart).toContainText("1,200 input")
+  await chart.getByRole("button", { name: /Open event 4 in / }).click()
+  await expect(title(page, "Run timeline")).toBeVisible()
+  await expect(page.getByText("Event details")).toBeVisible()
+  await button(page, "Waterfall").click()
+  await expect(chart.locator(".wf-span")).toHaveCount(2)
+  await expect(chart.locator(".wf-point")).toHaveCount(6)
+  await chart.getByRole("button", { name: /^Event 6\b/ }).click()
+  await button(page, "Inspect event 6").click()
+  await expect(page.getByText("Event details")).toBeVisible()
+  await button(page, "List").click()
+  await expect(page.locator("#line-6")).toBeVisible()
+})
+
+test("keeps the clock fixed while filtering and works at phone width", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await open(page)
+  await tab(page, "Trajectories").click()
+  await button(page, "Waterfall").click()
+  const chart = page.getByRole("region", { name: "Execution waterfall" })
+  await expect(chart.locator(".wf-span")).toHaveCount(2)
+  const before = await chart.locator(".wf-span").first().getAttribute("style")
+  await page.getByLabel("Event type").selectOption("diagnostics")
+  await expect(chart.locator(".wf-span")).toHaveCount(1)
+  expect(await chart.locator(".wf-span").first().getAttribute("style")).toBe(before)
+  await chart.getByRole("button", { name: /^Event 2\b/ }).press("Enter")
+  await expect(chart).toContainText("Local index unavailable")
+  await expect(chart).toContainText("Duration unknown")
+  for (const name of ["Trajectories", "Usage"]) {
+    await tab(page, name).click()
+    expect(
+      await page.locator(".pj-scroll").evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeLessThanOrEqual(1)
+  }
+})
+
+test("never invents worker costs, cache hits or timestamps", async ({ page }) => {
+  await page.route("**/__example", async (route) => {
+    const body = route.request().postDataJSON()
+    if (!["project", "project_trajectory"].includes(body.op)) return route.continue()
+    const response = await route.fetch()
+    const data = await response.json()
+    if (body.op === "project")
+      Object.assign(data.runs[0], { usage: {}, bounds: null, started: null, ended: null })
+    else
+      for (const event of data.events)
+        Object.assign(event, { time: null, span: undefined, usage: undefined })
+    await route.fulfill({ response, json: data })
+  })
+  await open(page)
+  await tab(page, "Usage").click()
+  const usage = page.getByRole("region", { name: "Worker usage" })
+  await expect(usage).toContainText("No usage reported")
+  await expect(usage).not.toContainText("$0")
+  await expect(usage).not.toContainText("0%")
+  await tab(page, "Trajectories").click()
+  await button(page, "Waterfall").click()
+  const chart = page.getByRole("region", { name: "Execution waterfall" })
+  await expect(chart).toContainText("No recorded timestamps")
+  await expect(chart.locator(".wf-point,.wf-span")).toHaveCount(0)
+  await expect(chart.getByRole("button", { name: /^Event 4\b/ })).toBeVisible()
+})
+
+test("explores activity, file changes and source context without losing the project", async ({
+  page,
+}) => {
+  await open(page)
+  await expect(title(page, "Activity")).toBeVisible()
+  await expect(title(page, "Recent changes")).toBeVisible()
+  await page.getByRole("button", { name: /View activity .*1 session/ }).click()
+  await expect(tab(page, "Trajectories")).toHaveAttribute("aria-selected", "true")
+  await tab(page, "Overview").click()
+  await page.getByRole("button", { name: /Explore changes to importer\.py/ }).click()
+  await expect(title(page, "importer.py")).toBeVisible()
+  await button(page, "Show recorded evidence").click()
+  await expect(page.locator(".pj-inspect .pj-source").first()).toBeVisible()
+  await button(page, "Open waterfall at event 5").click()
+  await expect(page.getByRole("button", { name: /^Event 5\b/ })).toHaveAttribute("aria-expanded", "true")
+})
+
+test("groups can be collapsed and teacher use stays separate from worker totals", async ({ page }) => {
+  await open(page)
+  await button(page, "Learning and tools").click()
+  await expect(button(page, "Practice")).toBeHidden()
+  await page.reload()
+  await expect(button(page, "Practice")).toBeHidden()
+  await button(page, "Learning and tools").click()
+  await expect(button(page, "Practice")).toBeVisible()
+  await button(page, "Ask teacher").click()
+  await button(page, "What did the worker leave out?").click()
+  await expect(page.getByRole("group", { name: "Follow-up questions" })).toBeVisible()
+  const input = page.getByLabel("Ask about this project")
+  await input.fill("What did the worker leave out?")
+  await input.press("Enter")
+  await expect(page.getByText(/Reusing the previous answer/)).toBeVisible()
+  await button(page, "Close teacher").click()
+  await tab(page, "Usage").click()
+  const teacher = page.getByRole("region", { name: "Local teacher usage" })
+  await expect(teacher).toContainText("2 questions")
+  await expect(teacher).toContainText("1 reused")
+  await expect(page.getByRole("region", { name: "Worker usage" })).toContainText("2,000")
+})
+test("labels measured steps, keeps both axes aligned, and compares worker scopes", async ({ page }) => {
+  await page.route("**/__example", async (route) => {
+    const body = route.request().postDataJSON()
+    if (body.op !== "project") return route.continue()
+    const response = await route.fetch()
+    const data = await response.json()
+    const first = data.runs[0]
+    data.runs.push({
+      ...first,
+      id: "other",
+      agent: "additional",
+      run_id: "previous",
+      started: first.started - 31 * 86400,
+      usage: { input_tokens: 300, output_tokens: 0, scope: "observed", reports: 1 },
+    })
+    await route.fulfill({ response, json: data })
+  })
+  await open(page)
+  await tab(page, "Usage").click()
+  const usage = page.getByRole("region", { name: "Worker usage" })
+  await expect(usage).toContainText("2,300")
+  await expect(usage).toContainText("40%")
+  await expect(usage).toContainText(/Estimated · partial/)
+  await page.getByLabel("Worker", { exact: true }).selectOption("additional")
+  await expect(usage).toContainText("No comparable cache")
+  await page.getByLabel("Usage period").selectOption("7")
+  await expect(usage).toContainText("No sessions match")
+  await button(page, "Reset").click()
+  await tab(page, "Trajectories").click()
+  await button(page, "Waterfall").click()
+  const chart = page.getByRole("region", { name: "Execution waterfall" })
+  await expect(chart.getByRole("button", { name: /^Event 4\b/ })).toContainText("Sample import")
+  await expect(chart.getByRole("button", { name: /^Event 6\b/ })).toContainText("Row count")
+  await expect(chart.getByRole("button", { name: /^Event 5\b/ })).toContainText("importer.py")
+  const tracks = await chart
+    .locator(".wf-track")
+    .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().x))
+  expect(Math.max(...tracks) - Math.min(...tracks)).toBeLessThan(1)
+  const spans = await chart
+    .locator(".wf-span")
+    .evaluateAll((items) =>
+      items.map(
+        (rect) => rect.getBoundingClientRect().width / rect.parentElement!.getBoundingClientRect().width,
+      ),
+    )
+  expect(spans[0]).toBeCloseTo(980 / 8750, 3)
+  expect(spans[1]).toBeCloseTo(740 / 8750, 3)
+})

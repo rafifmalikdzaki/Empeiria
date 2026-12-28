@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react"
 import {
+  Activity,
+  FilePenLine,
   ArrowRight,
   ArrowUpRight,
   BookOpenText,
@@ -15,7 +17,7 @@ import {
 import { date, shorten } from "../api"
 import { EventButton, KindIcon, Sources, useProject } from "./context"
 import { GraphPreview } from "./graph"
-import { count, type Entity, type Run } from "./types"
+import { count, dayOf, type Entity, type Run } from "./types"
 
 export function CardHeading({
   title,
@@ -227,7 +229,7 @@ export function Recent() {
         <button
           className="pj-run-row"
           key={run.id}
-          onClick={() => go({ tab: "Trajectories", run: run.id })}
+          onClick={() => go({ tab: "Trajectories", run: run.id, waterfall: true })}
         >
           <span className="pj-run-title">
             <strong>{run.label}</strong>
@@ -300,6 +302,123 @@ function Diagnostics() {
   )
 }
 
+const dayLength = 86400000
+function ActivityChart() {
+  const { data, go } = useProject()
+  const [hover, focus] = useState<string>()
+  const days = new Map<string, number>()
+  for (const run of data.runs) {
+    const day = dayOf(run)
+    if (day) days.set(day, (days.get(day) ?? 0) + 1)
+  }
+  const latest = Array.from(days.keys()).sort().at(-1)
+  const end = latest ? Date.parse(latest) : 0
+  const max = Array.from(days.values()).reduce((m, n) => Math.max(m, n), 1)
+  const shown = hover ?? latest
+  const lastSunday = end + ((7 - new Date(end).getUTCDay()) % 7) * dayLength
+  const start = lastSunday - (16 * 7 - 1) * dayLength
+  const cells = Array.from({ length: 112 }, (_, i) => {
+    const time = start + i * dayLength
+    const day = new Date(time).toISOString().slice(0, 10)
+    const n = days.get(day) ?? 0
+    return { time, day, n, caption: date(time / 1000) + " · " + count(n, "session") }
+  })
+  const total = cells.reduce((n, c) => n + c.n, 0)
+  return (
+    <section className="pj-card activity-card">
+      <CardHeading title="Activity" icon={Activity}>
+        <button className="pj-link" onClick={() => go({ tab: "Usage" })}>
+          Usage
+          <ArrowUpRight size={14} />
+        </button>
+      </CardHeading>
+      {!latest ? (
+        <p className="pj-blank">No recorded dates for these sessions.</p>
+      ) : (
+        <>
+          <div className="activity-main">
+            <div className="activity-labels" aria-hidden="true">
+              <span>Mon</span>
+              <span>Wed</span>
+              <span>Fri</span>
+              <span>Sun</span>
+            </div>
+            <div
+              className="activity-weeks"
+              role="group"
+              aria-label="Recorded sessions by day in UTC"
+              onMouseLeave={() => focus(undefined)}
+              onBlur={() => focus(undefined)}
+            >
+              {cells.map(({ time, day, n, caption }) =>
+                n ? (
+                  <button
+                    key={day}
+                    data-tone={Math.max(1, Math.ceil((n / max) * 4))}
+                    aria-label={"View activity " + caption}
+                    title={caption}
+                    onMouseEnter={() => focus(day)}
+                    onFocus={() => focus(day)}
+                    onClick={() => go({ tab: "Trajectories", day, waterfall: true })}
+                  />
+                ) : (
+                  <span
+                    key={day}
+                    aria-hidden="true"
+                    data-future={time > end || undefined}
+                    onMouseEnter={() => focus(time <= end ? day : undefined)}
+                  />
+                ),
+              )}
+            </div>
+          </div>
+          <div className="activity-note">
+            <span>{cells.find((c) => c.day === shown)?.caption}</span>
+            <span>{count(total, "session")} · 16 weeks UTC</span>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function RecentChanges() {
+  const { data, nodes, go } = useProject()
+  const changes = data.runs
+    .flatMap((r) => r.changes ?? [])
+    .sort((a, b) => (b.time ?? -Infinity) - (a.time ?? -Infinity))
+  const files = Array.from(new Set(changes.map((c) => c.node))).slice(0, 4)
+  return (
+    <section className="pj-card change-card">
+      <CardHeading icon={FilePenLine} title="Recent changes">
+        {files.length > 0 && (
+          <button className="pj-link" onClick={() => go({ tab: "Sections", section: "file" })}>
+            All files <ArrowRight size={14} />
+          </button>
+        )}
+      </CardHeading>
+      {!files.length && <p className="pj-blank">No file edits recorded.</p>}
+      {files.map((id) => {
+        const file = nodes.get(id)!
+        const edit = changes.find((c) => c.node === id)!
+        return (
+          <div key={id} className="change-row">
+            <button title={file.label} onClick={() => go({ tab: "Knowledge graph", node: id })}>
+              <KindIcon entity={file} />
+              <span>
+                <span className="sr-only">Explore changes to </span>
+                {file.label}
+              </span>
+              <small>{date(edit.time)}</small>
+            </button>
+            <EventButton id={edit.ref} />
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
 export function Overview() {
   const { data, go } = useProject()
   const s = data.stats
@@ -354,6 +473,8 @@ export function Overview() {
           <span>Linked to evidence</span>
         </div>
       </section>
+      <ActivityChart />
+      <RecentChanges />
       <Diagnostics />
       <section className="pj-card pj-outcomes">
         <ExitChart />

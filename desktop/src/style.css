@@ -3,16 +3,16 @@
 
 :root {
   --bg: #fff;
-  --page: #fafbfb;
-  --side: #f5f7f7;
+  --page: #f9faf9;
+  --side: #f7f9f8;
   --muted: #67716f;
   --ink: #192522;
   --accent: #195d50;
   --pale: #e4efeb;
   --accent-dark: #0b493e;
-  --border: #e2e7e5;
+  --border: #e5e9e7;
   --fine: #edf0ef;
-  --control: #d7dedb;
+  --control: #dce3df;
   --hover: #f3f6f5;
   --warn: #a65a09;
   --mono: "SFMono-Regular", "Liberation Mono", "DejaVu Sans Mono", monospace;
@@ -275,8 +275,8 @@ small,
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-columns: clamp(200px, 15.4vw, 250px) minmax(0, 1fr);
-  --top: 63px;
+  grid-template-columns: clamp(196px, 14.4vw, 234px) minmax(0, 1fr);
+  --top: 54px;
 }
 .sidebar {
   min-height: 0;
@@ -292,20 +292,48 @@ small,
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 20px;
-  font-weight: 685;
+  font-size: 18px;
+  font-weight: 650;
   letter-spacing: -0.048em;
   padding: 0 20px;
 }
 .brand img {
-  height: 28px;
-  width: 28px;
+  height: 25px;
+  width: 25px;
 }
 .sidebar nav {
-  padding: 22px 13px 0;
+  padding: 14px 12px 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+.nav-group {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.nav-group + .nav-group {
+  margin-top: 10px;
+}
+.nav-disclosure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  margin-bottom: 3px;
+  min-height: 30px;
+  color: #576762;
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: 550;
+}
+.nav-disclosure[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.nav-disclosure:hover {
+  color: var(--accent);
 }
 .nav-item,
 .side-link,
@@ -316,11 +344,11 @@ small,
   gap: 11px;
   width: 100%;
   border-radius: 8px;
-  min-height: 40px;
-  color: #44504e;
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 495;
+  min-height: 35px;
+  color: #414e4a;
+  padding: 0 10px;
+  font-size: 13.5px;
+  font-weight: 480;
   letter-spacing: -0.008em;
 }
 .nav-item svg,
@@ -334,7 +362,7 @@ small,
   background: #eaefed;
 }
 .nav-item[aria-current="page"] {
-  background: #deece6;
+  background: #e3efe9;
   color: #104f43;
   font-weight: 620;
 }
@@ -559,7 +587,7 @@ main {
   background: white;
 }
 .trace-head {
-  padding: 28px var(--pad) 4px;
+  padding: 21px var(--pad) 4px;
 }
 .run-title,
 .run-meta,
@@ -1394,4 +1422,11 @@ select.model {
 .exchange,
 .assistant-message {
   min-width: 0;
+}
+@media (pointer: coarse) {
+  .nav-item,
+  .side-link,
+  .nav-disclosure {
+    min-height: 42px;
+  }
 }

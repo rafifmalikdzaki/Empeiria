@@ -81,6 +81,20 @@ class Driver:
 
         self.wait(invoke)
 
+    def project_tab(self, name):
+        self.wait(
+            lambda: self.js(
+                """
+            const tab=Array.from(document.querySelectorAll('.pj-tabs [role=tab]'))
+                .find(el=>el.innerText.trim()===arguments[0]);
+            if (!tab) return false;
+            tab.dispatchEvent(new MouseEvent('mousedown', {button:0,bubbles:true}));
+            return true;
+            """,
+                name,
+            )
+        )
+
     def fill(self, selector, value):
         self.js(
             """
@@ -252,8 +266,25 @@ def check(driver, args, ledger):
         driver.visible("no exact wording match")
         driver.visible("Try this")
         driver.click('button[aria-label="Close teacher"]')
+        driver.project_tab("Usage")
+        driver.visible("Worker usage")
+        driver.visible("Cache reuse")
+        if not args.trace:
+            driver.visible("2,000")
+            driver.visible("$0.006")
+            driver.visible("40%")
+            driver.button("Show usage events")
+            driver.visible("2 of 8 events")
+            driver.visible("Execution waterfall")
+            driver.click("#line-4 .wf-row")
+            driver.visible("1,200 input")
+            driver.visible("980 ms")
+        driver.project_tab("Overview")
+        driver.visible("Recent changes")
         driver.button("Explore")
-        driver.visible("Source events")
+        driver.visible("Show recorded evidence")
+        driver.button("Show recorded evidence")
+        driver.visible("Open waterfall at event")
         driver.click('button[aria-label="Search project evidence"]')
         field = 'input[aria-label="Search this project"]'
         driver.wait(
@@ -263,9 +294,9 @@ def check(driver, args, ledger):
         driver.click(".pj-search-results .pj-source")
         driver.visible("Event details")
         driver.button("Back to project")
-        driver.visible("Source events")
+        driver.visible("Show recorded evidence")
         print(
-            "Native projects, graph, teacher, search and evidence links passed",
+            "Native projects, usage, graph, teacher, search and evidence links passed",
             flush=True,
         )
         return

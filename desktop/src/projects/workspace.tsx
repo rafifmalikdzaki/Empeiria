@@ -20,6 +20,8 @@ import { Overview } from "./overview"
 import { KnowledgeGraph } from "./graph"
 import { StudyView, Trajectories } from "./study"
 import { Sections, SectionDialog } from "./sections"
+import { UsageDashboard } from "./usage"
+import { type TeacherUsage } from "./types"
 import { Teacher } from "./teacher"
 
 type Props = { model: ProjectsModel; shell: Shell }
@@ -75,6 +77,13 @@ function CaptureHelp({ name }: { name?: string | null }) {
 function Workspace({ data, model, shell }: Props & { data: View }) {
   const { project, stats } = data
   const { panel, setPanel: go } = model
+  const [meter, setMeter] = useState<TeacherUsage>({
+    questions: 0,
+    reused: 0,
+    input: 0,
+    output: 0,
+    reports: 0,
+  })
   const [teacher, setTeacher] = useState<string | null>(null)
   const [editor, setEditor] = useState<{ section?: Section; pin?: string } | null>(null)
   const { events, request } = useCitations(data, shell.notify)
@@ -225,13 +234,20 @@ function Workspace({ data, model, shell }: Props & { data: View }) {
               ) : selected === "Knowledge graph" ? (
                 <KnowledgeGraph selected={panel.node} />
               ) : selected === "Trajectories" ? (
-                <Trajectories selected={panel.run} />
+                <Trajectories panel={panel} />
+              ) : selected === "Usage" ? (
+                <UsageDashboard teacher={meter} selected={panel.run} />
               ) : (
                 <Sections selected={panel.section} />
               )}
             </div>
           </Tabs.Content>
-          <Teacher focus={teacher} close={() => setTeacher(null)} clearFocus={() => setTeacher("")} />
+          <Teacher
+            onMeter={setMeter}
+            focus={teacher}
+            close={() => setTeacher(null)}
+            clearFocus={() => setTeacher("")}
+          />
         </div>
       </Tabs.Root>
       {searching && <SearchProject close={() => showSearch(false)} />}

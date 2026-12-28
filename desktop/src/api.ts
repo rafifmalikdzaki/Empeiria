@@ -14,7 +14,20 @@ export type Ref = { agent: string; run_id: string }
 export type Entry = Ref & { capture: string; modified: number }
 export type List = { runs: Entry[]; categories: string[]; external: boolean }
 export type Level = "info" | "warning" | "error" | "ok"
-export type Row = {
+export type Usage = {
+  input_tokens?: number
+  output_tokens?: number
+  cache_read_tokens?: number
+  cache_write_tokens?: number
+  cost_usd?: number
+  cost_source?: "unspecified" | "estimated" | "reported" | "mixed"
+  scope?: "observed" | "total"
+  partial?: string[]
+  reports?: number
+}
+export type Timing = { span?: [number, number]; usage?: Usage }
+export type Measurements = { bounds: [number, number] | null; usage: Usage }
+export type Row = Timing & {
   number: number
   event_id: string
   time: number | null
@@ -49,20 +62,21 @@ export type Fault = {
   cause: { hypothesis: string | null; tested_by_replay: boolean }
   retest_after: string
 }
-export type Session = Ref & {
-  sandbox?: { title: string; language: string; summary: string } | null
-  answer: string | null
-  answer_id: string | null
-  outcome: string
-  exit_code: number | null
-  incomplete: boolean
-  capture: string
-  events: Row[]
-  groups: Diagnostic[]
-  analysis: { coverage: Record<string, string>; findings: Fault[] }
-  example: boolean
-  visibility: Record<string, boolean>
-}
+export type Session = Ref &
+  Measurements & {
+    sandbox?: { title: string; language: string; summary: string } | null
+    answer: string | null
+    answer_id: string | null
+    outcome: string
+    exit_code: number | null
+    incomplete: boolean
+    capture: string
+    events: Row[]
+    groups: Diagnostic[]
+    analysis: { coverage: Record<string, string>; findings: Fault[] }
+    example: boolean
+    visibility: Record<string, boolean>
+  }
 export type Request = { op: string; scope?: Scope; [key: string]: unknown }
 export const native = isTauri()
 export async function api<T>(payload: Request): Promise<T> {

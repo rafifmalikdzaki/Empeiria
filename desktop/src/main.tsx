@@ -73,6 +73,43 @@ const links: { name: Page; icon: typeof Activity }[] = [
   { name: "Harness", icon: Settings2 },
 ]
 const demo: Ref = { agent: "example", run_id: "example" }
+function Navigation({ page, navigate }: { page: Page; navigate: (page: Page) => void }) {
+  const [folded, fold] = useState(() =>
+    [0, 1].map((index) => localStorage.getItem("empeiria.group." + index) === "closed"),
+  )
+  return (
+    <nav aria-label="Workspace">
+      {["Workspace", "Learning and tools"].map((group, index) => (
+        <div key={group} className="nav-group">
+          <button
+            className="nav-disclosure"
+            aria-expanded={!folded[index]}
+            onClick={() => {
+              localStorage.setItem("empeiria.group." + index, folded[index] ? "open" : "closed")
+              fold(folded.map((v, i) => (index === i ? !v : v)))
+            }}
+          >
+            {group}
+            <ChevronDown size={13} />
+          </button>
+          {!folded[index] &&
+            links.slice(index * 4, index * 4 + 4).map(({ name, icon: Icon }) => (
+              <button
+                key={name}
+                aria-current={page === name ? "page" : undefined}
+                className="nav-item"
+                onClick={() => navigate(name)}
+              >
+                <Icon size={16} />
+                {name}
+              </button>
+            ))}
+        </div>
+      ))}
+    </nav>
+  )
+}
+
 function App() {
   const [page, setPage] = useState<Page>(() => {
     if ("__EMPEIRIA_SANDBOX__" in window && window.__EMPEIRIA_SANDBOX__ === true) return "Sandbox"
@@ -92,7 +129,7 @@ function App() {
   const [search, setSearch] = useState("")
   const [offset, setOffset] = useState(0)
   const [expanded, setExpanded] = useState(false)
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("empeiria.sidebar") === "closed")
   const [notice, setNotice] = useState("")
   const [who, setWho] = useState(() => localStorage.getItem("reviewer") || "reader")
   const [alias, setAlias] = useState(who)
@@ -191,21 +228,7 @@ function App() {
           onClick={() => setExpanded(false)}
         />
       </div>
-      <nav aria-label="Workspace">
-        {links.map(({ name, icon: Icon }, i) => (
-          <React.Fragment key={name}>
-            {i === 4 && <div className="nav-break" />}
-            <button
-              aria-current={page === name ? "page" : undefined}
-              className="nav-item"
-              onClick={() => navigate(name)}
-            >
-              <Icon size={17} />
-              {name}
-            </button>
-          </React.Fragment>
-        ))}
-      </nav>
+      <Navigation page={page} navigate={navigate} />
       {onProjects ? (
         <ProjectDirectory model={projects} close={() => setExpanded(false)} />
       ) : page === "Sandbox" ? (
@@ -287,7 +310,9 @@ function App() {
           onClick={() => setExpanded(false)}
         />
       )}
-      <aside className="sidebar">{nav}</aside>
+      <aside className="sidebar" aria-label="Workspace navigation">
+        {nav}
+      </aside>
       <main>
         <header className="topbar">
           <IconButton
@@ -300,7 +325,10 @@ function App() {
             icon={PanelLeft}
             title={collapsed ? "Show sidebar" : "Hide sidebar"}
             className="desk"
-            onClick={() => setCollapsed((v) => !v)}
+            onClick={() => {
+              localStorage.setItem("empeiria.sidebar", collapsed ? "open" : "closed")
+              setCollapsed(!collapsed)
+            }}
           />
           <div className={"crumbs" + (onProjects ? " pj-crumbs" : "")}>
             <button

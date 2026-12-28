@@ -127,8 +127,8 @@ function SourceMore({ refs }: { refs: string[] }) {
     </>
   )
 }
-export function EventList({ refs }: { refs: string[] }) {
-  const { events, runs, request } = useProject()
+export function EventList({ refs, waterfall }: { refs: string[]; waterfall?: boolean }) {
+  const { events, runs, request, go } = useProject()
   const [limit, more] = useState(20)
   useEffect(() => {
     refs.slice(0, limit).forEach(request)
@@ -139,7 +139,7 @@ export function EventList({ refs }: { refs: string[] }) {
         const e = events.get(id)
         if (!e) return null
         const run = runs.get(e.run)!
-        return (
+        const button = (
           <EventButton id={id} className="pj-source" key={id}>
             <span className={`pj-num lvl-${e.level}`}>#{e.number}</span>
             <span>
@@ -149,6 +149,19 @@ export function EventList({ refs }: { refs: string[] }) {
               <span>{e.summary}</span>
             </span>
           </EventButton>
+        )
+        return waterfall ? (
+          <div className="pj-context-source" key={id}>
+            {button}
+            <button
+              className="pj-link"
+              onClick={() => go({ tab: "Trajectories", run: run.id, event: e.number, waterfall: true })}
+            >
+              Open waterfall at event {e.number}
+            </button>
+          </div>
+        ) : (
+          button
         )
       })}
       {refs.length > limit && (

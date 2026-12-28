@@ -11,10 +11,11 @@ import {
 } from "lucide-react"
 import { useDebounced } from "./sources"
 import { api, at, date, label, shorten, useRequest } from "../api"
+import { Waterfall, ViewSwitch, UsageLine } from "../waterfall"
 import { Pages, State } from "../ui"
 import { EventButton, KindIcon, Sources, useProject } from "./context"
 import { CardHeading, NodeList, RunStatus } from "./overview"
-import { count, type Stats, type Evidence, type Topic } from "./types"
+import { count, dayOf, type Panel, type Stats, type Evidence, type Topic } from "./types"
 
 const measures: [keyof Stats, string][] = [
   ["sessions", "Sessions"],
@@ -326,12 +327,15 @@ export function StudyView() {
   )
 }
 
-export function Trajectories({ selected }: { selected?: string }) {
-  const { data, go } = useProject()
+export function Trajectories({ panel }: { panel: Panel }) {
+  const { data, go, ask } = useProject()
   const [query, search] = useState("")
-  const [kind, filter] = useState("all")
-  const [offset, move] = useState(0)
-  const run = data.runs.find((r) => r.id === selected) ?? data.runs[0]
+  const [kind, filter] = useState(panel.metered ? "usage" : "all")
+  const [waterfall, showFall] = useState(!!panel.waterfall)
+  const [day, setDay] = useState(panel.day)
+  const [offset, move] = useState(Math.floor(((panel.event ?? 1) - 1) / 50) * 50)
+  const runs = day ? data.runs.filter((r) => dayOf(r) === day) : data.runs
+  const run = runs.find((r) => r.id === panel.run) ?? runs[0]
   const term = useDebounced(query.trim())
   const page = useRequest<{ events: Evidence[]; total: number }>(
     run
@@ -352,17 +356,40 @@ export function Trajectories({ selected }: { selected?: string }) {
   return (
     <section className="pj-card pj-journey">
       <CardHeading title="Recorded trajectory" icon={Route}>
-        <RunStatus run={run} />
+        <div className="wf-toggle">
+          <RunStatus run={run} />
+          <ViewSwitch
+            waterfall={waterfall}
+            onChange={(on) => {
+              showFall(on)
+              go({ ...panel, run: run.id, waterfall: on })
+            }}
+          />
+        </div>
       </CardHeading>
+      {day && (
+        <div className="pj-day">
+          Activity on {day} UTC · {count(runs.length, "session")}{" "}
+          <button
+            className="pj-link"
+            onClick={() => {
+              setDay(undefined)
+              go({ ...panel, day: undefined })
+            }}
+          >
+            Show all days
+          </button>
+        </div>
+      )}
       <select
         aria-label="Choose trajectory"
         value={run.id}
         onChange={(e) => {
           move(0)
-          go({ tab: "Trajectories", run: e.target.value })
+          go({ tab: "Trajectories", run: e.target.value, waterfall, day, metered: kind === "usage" })
         }}
       >
-        {data.runs.map((r) => (
+        {runs.map((r) => (
           <option key={r.id} value={r.id}>
             {date(r.started)} · {r.agent} · {shorten(r.run_id)} · {r.label}
           </option>
@@ -399,6 +426,13 @@ export function Trajectories({ selected }: { selected?: string }) {
           onChange={(e) => {
             move(0)
             filter(e.target.value)
+            go({
+              ...panel,
+              run: run.id,
+              event: undefined,
+              metered: e.target.value === "usage",
+              waterfall,
+            })
           }}
         >
           <option value="all">All events</option>
@@ -408,6 +442,7 @@ export function Trajectories({ selected }: { selected?: string }) {
           <option value="check">Checks</option>
           <option value="tool_result">Tool results</option>
           <option value="message">Messages</option>
+          <option value="usage">Usage reports</option>
         </select>
       </div>
       <div className="pj-page-line">
@@ -422,30 +457,67 @@ export function Trajectories({ selected }: { selected?: string }) {
         </p>
       )}
       <div className="pj-steps">
-        {matches.map((e) => (
-          <EventButton key={e.id} id={e.id} row={e} className={"pj-step lvl-" + e.level}>
-            <span className="pj-when">
-              #{e.number}
-              <small>{at(e.time).slice(0, 8)}</small>
-            </span>
-            <span className="pj-step-rail">
-              <i />
-            </span>
-            <span className="pj-step-copy">
-              <strong>
-                {label(e.role || e.kind)}
-                {e.level !== "info" && <span>{label(e.level)}</span>}
-              </strong>
-              <span>{e.summary}</span>
-              {e.statements
-                .filter((t) => t !== e.summary)
-                .map((t) => (
-                  <span key={t}>Worker statement · {t}</span>
-                ))}
-            </span>
-            <ArrowUpRight size={15} />
-          </EventButton>
-        ))}
+        {waterfall && matches.length ? (
+          <Waterfall
+            key={run.id}
+            rows={matches}
+            initial={panel.event}
+            bounds={run.bounds}
+            onSelect={(e) => {
+              if (!day && kind === "all" && !term)
+                go({ ...panel, waterfall, run: run.id, event: e.number })
+            }}
+            action={(e) => {
+              const node = data.graph.nodes.find(
+                (n) =>
+                  n.kind !== "session" &&
+                  n.kind !== "project" &&
+                  n.kind !== "agent" &&
+                  n.refs.includes(e.id),
+              )
+              return (
+                <>
+                  <EventButton id={e.id} row={e} className="pj-link">
+                    Open source <ArrowUpRight size={13} />
+                  </EventButton>
+                  <button onClick={() => go({ tab: "Knowledge graph", node: node?.id ?? run.node })}>
+                    Explore in graph
+                  </button>
+                  <button onClick={() => ask(node?.id ?? run.node)}>Ask about this</button>
+                  {e.usage && (
+                    <button onClick={() => go({ tab: "Usage", run: run.id })}>View usage</button>
+                  )}
+                </>
+              )
+            }}
+          />
+        ) : (
+          matches.map((e) => (
+            <EventButton key={e.id} id={e.id} row={e} className={"pj-step lvl-" + e.level}>
+              <span className="pj-when">
+                #{e.number}
+                <small>{at(e.time).slice(0, 8)}</small>
+              </span>
+              <span className="pj-step-rail">
+                <i />
+              </span>
+              <span className="pj-step-copy">
+                <strong>
+                  {label(e.role || e.kind)}
+                  {e.level !== "info" && <span>{label(e.level)}</span>}
+                </strong>
+                <span>{e.summary}</span>
+                {e.usage && <UsageLine value={e.usage} />}
+                {e.statements
+                  .filter((t) => t !== e.summary)
+                  .map((t) => (
+                    <span key={t}>Worker statement · {t}</span>
+                  ))}
+              </span>
+              <ArrowUpRight size={15} />
+            </EventButton>
+          ))
+        )}
         <State error={page.error} busy={page.busy} onRetry={page.refresh} />
         {page.data && !matches.length && <p className="pj-blank">No matching events.</p>}
       </div>

@@ -37,7 +37,7 @@
   background-size: 15px 15px;
 }
 .pj-map-preview {
-  min-height: 210px;
+  min-height: 178px;
   border-block: 1px solid var(--fine);
 }
 .pj-branches {

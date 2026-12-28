@@ -32,6 +32,7 @@ import {
   type Shell,
 } from "./api"
 import { Empty, IconButton, Modal, Pages, useAction } from "./ui"
+import { UsageLine, ViewSwitch, Waterfall } from "./waterfall"
 import { Inspector } from "./inspector"
 
 type Line = { row: Row; numbers: number[]; title: string; group?: Diagnostic; repeatCount?: number }
@@ -43,7 +44,8 @@ function titleFor(row: Row, group?: Diagnostic) {
   if (row.stream === "fixture" && typeof row.data.fixture_event === "number")
     return "Sample event " + row.data.fixture_event
   if (row.type === "message") return label(row.role || "message")
-  if (row.data.usage || row.summary.startsWith('{"usage":')) return "Turn completed"
+  if ((row.data.usage && row.type === "output") || row.summary.startsWith('{"usage":'))
+    return "Turn completed"
   if (row.stream === "stdout" && typeof row.data.text === "string") {
     try {
       const record = JSON.parse(row.data.text)
@@ -232,6 +234,7 @@ export function Timeline({
   const [channel, setChannel] = useState("all")
   const [search, setSearch] = useState("")
   const [showSearch, setShowSearch] = useState(false)
+  const [waterfall, showFall] = useState(false)
   const [group, setGroup] = useState(true)
   const [expanded, setExpanded] = useState<number[]>([])
   const [select, setSelect] = useState<number>()
@@ -271,7 +274,7 @@ export function Timeline({
   for (const r of match) {
     const item = diagnostic.get(r.number)
     const last = bursts.at(-1)
-    if (group && item && last?.group === item && last.numbers.at(-1) === r.number - 1)
+    if (!waterfall && group && item && last?.group === item && last.numbers.at(-1) === r.number - 1)
       last.numbers.push(r.number)
     else bursts.push({ row: r, numbers: [r.number], title: titleFor(r, item), group: item })
   }
@@ -414,7 +417,18 @@ export function Timeline({
               Capture incomplete. Some events may be missing.
             </div>
           )}
-          <Scale run={run} start={start} end={end} selected={select} jump={jump} />
+          <div className="wf-session-switch">
+            <ViewSwitch
+              waterfall={waterfall}
+              onChange={(on) => {
+                showFall(on)
+                setPageTarget(select ?? 1)
+                scroll.current?.scrollTo({ top: 0 })
+              }}
+            />
+            {run.usage && <UsageLine value={run.usage} />}
+          </div>
+          {!waterfall && <Scale run={run} start={start} end={end} selected={select} jump={jump} />}
         </div>
 
         <div className="trace-tools">
@@ -476,15 +490,17 @@ export function Timeline({
                 </Menu.Content>
               </Menu.Portal>
             </Menu.Root>
-            <IconButton
-              icon={WrapText}
-              title={group ? "Show all occurrences" : "Group repeated events"}
-              aria-pressed={group}
-              onClick={() => {
-                setGroup(!group)
-                setExpanded([])
-              }}
-            />
+            {!waterfall && (
+              <IconButton
+                icon={WrapText}
+                title={group ? "Show all occurrences" : "Group repeated events"}
+                aria-pressed={group}
+                onClick={() => {
+                  setGroup(!group)
+                  setExpanded([])
+                }}
+              />
+            )}
           </div>
         </div>
         {showSearch && (
@@ -513,94 +529,134 @@ export function Timeline({
             </label>
           </div>
         )}
-        <div className="columns line-grid">
-          <span>#</span>
-          <span>Time (UTC)</span>
-          <span>Event</span>
-          <span>Source</span>
-        </div>
-        <div className="lines" ref={scroll} role="list" aria-label="Recorded events">
-          {lines
-            .slice(startIndex, startIndex + pageSize)
-            .map(({ row: r, numbers, title, repeatCount }) => {
-              const grouped = numbers.length > 1
-              const selectedLine = !!select && numbers.includes(select)
-              const detail = preview(r)
-              return (
-                <div
-                  key={r.event_id}
-                  id={"line-" + r.number}
-                  role="listitem"
-                  className={
-                    "line " +
-                    r.level +
-                    (selectedLine ? " selected" : "") +
-                    (marked.includes(r.number) ? " marked" : "")
-                  }
+        {!waterfall && (
+          <div className="columns line-grid">
+            <span>#</span>
+            <span>Time (UTC)</span>
+            <span>Event</span>
+            <span>Source</span>
+          </div>
+        )}
+        <div
+          className={waterfall ? "lines wf-lines" : "lines"}
+          ref={scroll}
+          role={waterfall ? undefined : "list"}
+          aria-label={waterfall ? undefined : "Recorded events"}
+        >
+          {waterfall && lines.length > 0 ? (
+            <Waterfall
+              heading="h2"
+              bounds={run.bounds}
+              initial={select}
+              rows={lines.slice(startIndex, startIndex + pageSize).map((l) => l.row)}
+              describe={(row) => {
+                if (row.kind === "file_change") return row.summary
+                if (
+                  (row.type === "tool_result" || row.type === "check") &&
+                  typeof row.data.name === "string"
+                )
+                  return row.data.name.replace(/^./, (v) => v.toUpperCase())
+                return titleFor(row, diagnostic.get(row.number))
+              }}
+              action={(row) => (
+                <button
+                  onClick={() => {
+                    setSelect(row.number)
+                    setPageTarget(row.number)
+                    setTab("event")
+                    setShowInspector(true)
+                  }}
                 >
-                  {repeatCount && (
-                    <button
-                      className="fold"
-                      aria-expanded={!grouped}
-                      title={(grouped ? "Expand" : "Collapse") + " repeated events"}
-                      aria-label={(grouped ? "Expand " : "Collapse ") + repeatCount + " repeated events"}
-                      onClick={() =>
-                        setExpanded(
-                          grouped ? [...expanded, r.number] : expanded.filter((x) => x !== r.number),
-                        )
-                      }
-                    >
-                      <ChevronRight size={14} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="line-grid line-main"
-                    aria-label={"Event " + r.number + ", " + title}
-                    aria-pressed={selectedLine}
-                    onClick={() => {
-                      setSelect(r.number)
-                      setTab("event")
-                      setShowInspector(true)
-                    }}
+                  Inspect event {row.number}
+                  <ChevronRight size={13} />
+                </button>
+              )}
+            />
+          ) : (
+            lines
+              .slice(startIndex, startIndex + pageSize)
+              .map(({ row: r, numbers, title, repeatCount }) => {
+                const grouped = numbers.length > 1
+                const selectedLine = !!select && numbers.includes(select)
+                const detail = preview(r)
+                return (
+                  <div
+                    key={r.event_id}
+                    id={"line-" + r.number}
+                    role="listitem"
+                    className={
+                      "line " +
+                      r.level +
+                      (selectedLine ? " selected" : "") +
+                      (marked.includes(r.number) ? " marked" : "")
+                    }
                   >
-                    <span className="line-index">{numberLabel(r.number)}</span>
-                    <time>{at(r.time)}</time>
-                    <span className="event-main">
-                      <span className={"bead " + r.level} />
-                      <span className="line-label">
-                        <strong>{title}</strong>
-                        {!grouped && detail && detail !== title && <small>{detail}</small>}
-                        {grouped && (
-                          <small>
-                            {at(r.time)} – {at(run.events[numbers[numbers.length - 1] - 1].time)}
-                          </small>
-                        )}
-                      </span>
-                      {grouped && <span className="repeat">×{numbers.length}</span>}
-                    </span>
-                    <span className="stream">{r.stream || r.capture}</span>
-                  </button>
-                  {scope !== "example" && (
+                    {repeatCount && (
+                      <button
+                        className="fold"
+                        aria-expanded={!grouped}
+                        title={(grouped ? "Expand" : "Collapse") + " repeated events"}
+                        aria-label={
+                          (grouped ? "Expand " : "Collapse ") + repeatCount + " repeated events"
+                        }
+                        onClick={() =>
+                          setExpanded(
+                            grouped ? [...expanded, r.number] : expanded.filter((x) => x !== r.number),
+                          )
+                        }
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    )}
                     <button
-                      className="mark-evidence"
-                      aria-pressed={marked.includes(r.number)}
-                      aria-label={"Mark event " + r.number}
-                      title="Mark as evidence"
-                      onClick={() =>
-                        setMarked(
-                          marked.includes(r.number)
-                            ? marked.filter((n) => n !== r.number)
-                            : [...marked, r.number],
-                        )
-                      }
+                      type="button"
+                      className="line-grid line-main"
+                      aria-label={"Event " + r.number + ", " + title}
+                      aria-pressed={selectedLine}
+                      onClick={() => {
+                        setSelect(r.number)
+                        setTab("event")
+                        setShowInspector(true)
+                      }}
                     >
-                      <Flag size={13} fill={marked.includes(r.number) ? "currentColor" : "none"} />
+                      <span className="line-index">{numberLabel(r.number)}</span>
+                      <time>{at(r.time)}</time>
+                      <span className="event-main">
+                        <span className={"bead " + r.level} />
+                        <span className="line-label">
+                          <strong>{title}</strong>
+                          {!grouped && detail && detail !== title && <small>{detail}</small>}
+                          {grouped && (
+                            <small>
+                              {at(r.time)} – {at(run.events[numbers[numbers.length - 1] - 1].time)}
+                            </small>
+                          )}
+                        </span>
+                        {grouped && <span className="repeat">×{numbers.length}</span>}
+                      </span>
+                      <span className="stream">{r.stream || r.capture}</span>
                     </button>
-                  )}
-                </div>
-              )
-            })}
+                    {scope !== "example" && (
+                      <button
+                        className="mark-evidence"
+                        aria-pressed={marked.includes(r.number)}
+                        aria-label={"Mark event " + r.number}
+                        title="Mark as evidence"
+                        onClick={() =>
+                          setMarked(
+                            marked.includes(r.number)
+                              ? marked.filter((n) => n !== r.number)
+                              : [...marked, r.number],
+                          )
+                        }
+                      >
+                        <Flag size={13} fill={marked.includes(r.number) ? "currentColor" : "none"} />
+                      </button>
+                    )}
+                  </div>
+                )
+              })
+          )}
           {!lines.length && (
             <Empty icon={Search} title="No matching events">
               <button className="btn" onClick={clear}>
@@ -627,7 +683,7 @@ export function Timeline({
             <button className="ink" onClick={() => setLabeling(true)}>
               Label {marked.length} marked
             </button>
-          ) : bursts.some((line) => line.numbers.length > 1) || !group ? (
+          ) : !waterfall && (bursts.some((line) => line.numbers.length > 1) || !group) ? (
             <button
               onClick={() => {
                 setGroup(!group)

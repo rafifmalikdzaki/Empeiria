@@ -18,7 +18,7 @@ import {
   PromptInputTextarea,
 } from "../components/prompt-kit/prompt-input"
 import { Sources, useProject } from "./context"
-import { count, type Reply } from "./types"
+import { count, type Reply, type TeacherUsage } from "./types"
 
 type Turn = {
   fingerprint: string
@@ -58,7 +58,9 @@ export function Teacher({
   focus,
   close,
   clearFocus,
+  onMeter,
 }: {
+  onMeter: (m: TeacherUsage) => void
   focus: string | null
   close: () => void
   clearFocus: () => void
@@ -91,8 +93,22 @@ export function Teacher({
     return () => document.removeEventListener("keydown", key)
   }, [focus, close])
   useEffect(() => {
-    if (chat.current && turns.length) chat.current.scrollTop = chat.current.scrollHeight
+    const log = chat.current
+    const last = log?.querySelectorAll<HTMLElement>(".pj-turn")
+    const latest = last?.[last.length - 1]
+    if (log && latest)
+      log.scrollTop += latest.getBoundingClientRect().top - log.getBoundingClientRect().top - 12
   }, [turns, focus])
+  useEffect(() => {
+    const metered = turns.flatMap((t) => (!t.reused && t.reply?.usage ? [t.reply.usage] : []))
+    onMeter({
+      questions: turns.length,
+      reused: turns.filter((t) => t.reused).length,
+      input: metered.reduce((n, u) => n + u.prompt_tokens, 0),
+      output: metered.reduce((n, u) => n + u.completion_tokens, 0),
+      reports: metered.length,
+    })
+  }, [turns, onMeter])
   if (focus === null) return null
   async function send(question: string) {
     if (!question.trim() || busy) return
@@ -205,6 +221,22 @@ export function Teacher({
             {t.error && <p role="alert">{t.error}</p>}
           </div>
         ))}
+        {turns.length > 0 && !busy && (
+          <div role="group" aria-label="Follow-up questions" className="pj-next">
+            {(turns.at(-1)?.focus !== node?.id
+              ? starters
+              : [...starters, "Which check supports the result?", "How can I verify it?"]
+            )
+              .filter((q) => q !== turns.at(-1)?.question)
+              .slice(-2)
+              .map((q) => (
+                <button key={q} onClick={() => send(q)}>
+                  {q}
+                  <ArrowUpRight size={14} />
+                </button>
+              ))}
+          </div>
+        )}
         {busy && (
           <small className="pj-thinking">
             <LoaderCircle size={15} className="spin" />
