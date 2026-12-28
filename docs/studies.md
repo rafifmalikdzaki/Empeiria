@@ -1,6 +1,6 @@
 # Empeiria study plans
 
-These protocols describe the planned comparisons. See the [completed capture study](capture.md) for results, exploratory breakdowns and limitations. The [transfer record](transfer.md) describes the frozen checks and the interrupted collection. The software can run a local rehearsal with generated examples. A rehearsal cannot enter a confirmatory table. Keep trials, keys, responses and participants outside Git. See the [offline collection guide](collection.md) for prerequisites, command order, approvals and audit checks.
+These protocols describe the planned comparisons. See the [completed capture study](capture.md) for results, exploratory breakdowns and limitations. The [transfer record](transfer.md) gives the completed independent comparison, the frozen checks and the history of the earlier interruption. The software can run a local rehearsal with generated examples. A rehearsal cannot enter a confirmatory table. Keep trials, keys, responses and participants outside Git. See the [offline collection guide](collection.md) for prerequisites, command order, approvals and audit checks.
 
 ## Study 1 · Capture
 

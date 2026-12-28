@@ -12,7 +12,7 @@ The screenshot uses the built-in example. All real recordings, reviewer labels, 
 
 **[First capture study](docs/capture.md)** · In 540 isolated attempts on generated Python transcripts, the issue tool and outside reviewer together matched 18 of 225 planted fault exposures and raised alarms on 25 of 45 clean attempts. The final report found 12 of 225 with no clean alarms. The combined method failed the study’s false-alarm limit.
 
-**[Harness transfer](docs/transfer.md)** · The first evaluation stopped after 672 of 1,080 planned attempts. The incomplete set remains closed and unscored.
+**[Harness transfer](docs/transfer.md)** · Across 1,080 attempts on generated Python projects, transfer to the held-out worker was inconclusive. The full ledger passed 53/72 and reported only passed 51/72. The difference was +2.8 percentage points (95% interval −8.3 to +15.3). Use `empeiria --studies` to inspect local results.
 
 ## Try a repair in the sandbox
 

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="364" viewBox="0 0 1060 364" role="img" aria-labelledby="title desc" font-family="system-ui, sans-serif" fill="#192522">
+<title id="title">Full ledger vs reported only</title>
+<desc id="desc">Patch selection success on twelve generated projects. Points are paired differences in percentage points. Lines show 95% project bootstrap intervals. The first row is the primary comparison.</desc>
+<rect x="1" y="1" width="1058" height="362" rx="14" fill="white" stroke="#dce5e1"/>
+<rect x="14" y="103" width="1032" height="52" rx="6" fill="#eaf5f0"/>
+<text x="30" y="39" text-anchor="start" font-size="23" font-weight="650" fill="#192522">Full ledger vs reported only</text>
+<text x="1030" y="37" text-anchor="end" font-size="15" font-weight="400" fill="#50645d">Patch selection on 12 generated projects</text>
+<text x="30" y="86" text-anchor="start" font-size="15" font-weight="400" fill="#50645d">Worker</text>
+<text x="234" y="86" text-anchor="end" font-size="15" font-weight="400" fill="#50645d">Full</text>
+<text x="347" y="86" text-anchor="end" font-size="15" font-weight="400" fill="#50645d">Reported</text>
+<text x="814" y="86" text-anchor="end" font-size="15" font-weight="400" fill="#50645d">Change</text>
+<text x="1030" y="86" text-anchor="end" font-size="15" font-weight="400" fill="#50645d">95% interval</text>
+<text x="566" y="70" text-anchor="middle" font-size="14" font-weight="400" fill="#50645d">Difference in percentage points</text>
+<text x="403" y="93" text-anchor="middle" font-size="14" font-weight="400" fill="#50645d">-40</text>
+<path d="M403 103V309" stroke="#dbe5e1"/>
+<text x="566" y="93" text-anchor="middle" font-size="14" font-weight="400" fill="#50645d">0</text>
+<path d="M566 103V309" stroke="#829e95"/>
+<text x="729" y="93" text-anchor="middle" font-size="14" font-weight="400" fill="#50645d">+40</text>
+<path d="M729 103V309" stroke="#dbe5e1"/>
+<text x="30" y="134" text-anchor="start" font-size="15" font-weight="600" fill="#125e50">Worker C (held out)</text>
+<text x="234" y="134" text-anchor="end" font-size="15" font-weight="400" fill="#125e50">53/72</text>
+<text x="347" y="134" text-anchor="end" font-size="15" font-weight="400" fill="#125e50">51/72</text>
+<text x="814" y="134" text-anchor="end" font-size="15" font-weight="650" fill="#125e50">+2.8</text>
+<text x="1030" y="134" text-anchor="end" font-size="15" font-weight="400" fill="#50645d">-8.3 to +15.3</text>
+<path d="M532.04 129H628.26M532.04 123v12M628.26 123v12" stroke="#125e50" stroke-width="2" fill="none"/><circle cx="577.32" cy="129" r="6" fill="#125e50" stroke="white"/>
+<text x="30" y="185" text-anchor="start" font-size="15" font-weight="600" fill="#192522">Worker A</text>
+<text x="234" y="185" text-anchor="end" font-size="15" font-weight="400" fill="#192522">55/72</text>
+<text x="347" y="185" text-anchor="end" font-size="15" font-weight="400" fill="#192522">44/72</text>
+<text x="814" y="185" text-anchor="end" font-size="15" font-weight="650" fill="#192522">+15.3</text>
+<text x="1030" y="185" text-anchor="end" font-size="15" font-weight="400" fill="#50645d">+2.8 to +31.9</text>
+<path d="M577.32 180H696.17M577.32 174v12M696.17 174v12" stroke="#125e50" stroke-width="2" fill="none"/><circle cx="628.26" cy="180" r="6" fill="#125e50" stroke="white"/>
+<text x="30" y="236" text-anchor="start" font-size="15" font-weight="600" fill="#192522">Worker B</text>
+<text x="234" y="236" text-anchor="end" font-size="15" font-weight="400" fill="#192522">26/72</text>
+<text x="347" y="236" text-anchor="end" font-size="15" font-weight="400" fill="#192522">20/72</text>
+<text x="814" y="236" text-anchor="end" font-size="15" font-weight="650" fill="#192522">+8.3</text>
+<text x="1030" y="236" text-anchor="end" font-size="15" font-weight="400" fill="#50645d">+1.4 to +18.1</text>
+<path d="M571.66 231H639.58M571.66 225v12M639.58 225v12" stroke="#125e50" stroke-width="2" fill="none"/><circle cx="599.96" cy="231" r="6" fill="#125e50" stroke="white"/>
+<text x="30" y="287" text-anchor="start" font-size="15" font-weight="600" fill="#192522">All workers</text>
+<text x="234" y="287" text-anchor="end" font-size="15" font-weight="400" fill="#192522">134/216</text>
+<text x="347" y="287" text-anchor="end" font-size="15" font-weight="400" fill="#192522">115/216</text>
+<text x="814" y="287" text-anchor="end" font-size="15" font-weight="650" fill="#192522">+8.8</text>
+<text x="1030" y="287" text-anchor="end" font-size="15" font-weight="400" fill="#50645d">+0.9 to +17.6</text>
+<path d="M569.77 282H637.69M569.77 276v12M637.69 276v12" stroke="#125e50" stroke-width="2" fill="none"/><circle cx="601.84" cy="282" r="6" fill="#125e50" stroke="white"/>
+<text x="30" y="338" text-anchor="start" font-size="15" font-weight="400" fill="#50645d">Positive differences favor the full ledger. Worker C is the primary comparison.</text>
+<text x="1030" y="338" text-anchor="end" font-size="14" font-weight="400" fill="#50645d">10,000 project resamples</text>
+</svg>
