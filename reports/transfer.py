@@ -1,7 +1,8 @@
-"""Render the completed transfer receipt as Markdown without reopening its projects."""
+"""Render an aggregate transfer report or chart without reopening any project."""
 
 import argparse
 import json
+import math
 import os
 import sys
 import uuid
@@ -38,16 +39,94 @@ def _passed(row):
     return f"{row['passed']}/{row['n']}"
 
 
-def render(record):
+def _groups(record):
     if not record["complete"]:
         raise ValueError("no complete result")
-    overall = record["overall"]
-    groups = [
+    return [
         ("C (held out)", record["by_worker"]["C"]),
         ("A", record["by_worker"]["A"]),
         ("B", record["by_worker"]["B"]),
-        ("All", overall),
+        ("All", record["overall"]),
     ]
+
+
+def chart(record):
+    """Use fixed labels and checked numbers only. All rows share a zero and scale."""
+    groups = _groups(record)
+    pairs = [scores["full_vs_reported"] for _, scores in groups]
+    limit = max(abs(v) for p in pairs for v in (p["estimate"], *p["interval"]))
+    span = max(1, math.ceil(10 * limit)) * 10
+    ink, quiet, green = "#192522", "#50645d", "#125e50"
+    svg = [
+        (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="364" '
+            'viewBox="0 0 1060 364" role="img" aria-labelledby="title desc" '
+            f'font-family="system-ui, sans-serif" fill="{ink}">'
+        ),
+        '<title id="title">Full ledger vs reported only</title>',
+        (
+            '<desc id="desc">Patch selection success on twelve generated projects. '
+            "Points are paired differences in percentage points. Lines show 95% "
+            "project bootstrap intervals. The first row is the primary comparison.</desc>"
+        ),
+        '<rect x="1" y="1" width="1058" height="362" rx="14" fill="white" stroke="#dce5e1"/>',
+        '<rect x="14" y="103" width="1032" height="52" rx="6" fill="#eaf5f0"/>',
+    ]
+
+    def label(x, y, text, *, anchor="start", fill=quiet, size=15, weight=400):
+        svg.append(
+            f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-size="{size}" '
+            f'font-weight="{weight}" fill="{fill}">{text}</text>'
+        )
+
+    label(30, 39, "Full ledger vs reported only", fill=ink, size=23, weight=650)
+    label(1030, 37, "Patch selection on 12 generated projects", anchor="end")
+    label(30, 86, "Worker")
+    label(234, 86, "Full", anchor="end")
+    label(347, 86, "Reported", anchor="end")
+    label(814, 86, "Change", anchor="end")
+    label(1030, 86, "95% interval", anchor="end")
+    label(566, 70, "Difference in percentage points", anchor="middle", size=14)
+    for i in (-1, 0, 1):
+        x = 566 + i * 163
+        label(x, 93, f"{span * i:+d}" if i else "0", anchor="middle", size=14)
+        color = "#dbe5e1" if i else "#829e95"
+        svg.append(f'<path d="M{x} 103V309" stroke="{color}"/>')
+    for i, (name, scores) in enumerate(groups):
+        y = 129 + i * 51
+        color = ink if i else green
+        pair = scores["full_vs_reported"]
+        diff = pair["estimate"]
+        lo, hi = pair["interval"]
+        label(
+            30,
+            y + 5,
+            "All workers" if i == 3 else f"Worker {name}",
+            fill=color,
+            weight=600,
+        )
+        label(234, y + 5, _passed(scores["full"]), anchor="end", fill=color)
+        label(347, y + 5, _passed(scores["reported"]), anchor="end", fill=color)
+        label(814, y + 5, _points(diff), anchor="end", fill=color, weight=650)
+        label(1030, y + 5, f"{_points(lo)} to {_points(hi)}", anchor="end")
+        left, point, right = (566 + 16300 * v / span for v in (lo, diff, hi))
+        svg.append(
+            f'<path d="M{left:.2f} {y}H{right:.2f}M{left:.2f} {y - 6}v12M{right:.2f} {y - 6}v12" '
+            f'stroke="{green}" stroke-width="2" fill="none"/>'
+            f'<circle cx="{point:.2f}" cy="{y}" r="6" fill="{green}" stroke="white"/>'
+        )
+    label(
+        30,
+        338,
+        "Positive differences favor the full ledger. Worker C is the primary comparison.",
+    )
+    label(1030, 338, "10,000 project resamples", anchor="end", size=14)
+    return "\n".join([*svg, "</svg>", ""])
+
+
+def render(record):
+    groups = _groups(record)
+    overall = record["overall"]
     lines = [
         "## Full ledger compared with reported only",
         "",
@@ -184,7 +263,13 @@ def main():
         "--expected-sha256",
         help="check the approved freeze digest before displaying results",
     )
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
+        "--chart",
+        action="store_true",
+        help="print the paired success differences as a standalone SVG",
+    )
+    output.add_argument(
         "--save-comparison",
         type=Path,
         metavar="TARGET_LEDGER",
@@ -209,7 +294,7 @@ def main():
         return 0
     try:
         record = _report("transfer", expected_sha256=args.expected_sha256)
-        text = render(record)
+        text = chart(record) if args.chart else render(record)
     except (ValueError, OSError):
         print("No matching complete transfer receipt is available.", file=sys.stderr)
         return 2

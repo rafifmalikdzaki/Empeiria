@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
@@ -218,6 +219,58 @@ class TransferReport(PrivateHome):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, "")
         self.assertFalse(self.file.exists())
+
+    def test_chart_uses_only_aggregate_points_and_keeps_the_held_out_worker_first(self):
+        # Exercise gains, losses and a tie on invented counts, with no raw attempts.
+        doc = copy.deepcopy(self.fixture)
+        doc["private"] = "<script>private trace</script>"
+        for group, change in (("C", 12), ("A", -6), ("B", 0), ("All", 6)):
+            scores = doc["overall"] if group == "All" else doc["by_worker"][group]
+            row = scores["full"]
+            n = row["n"]
+            row["passed"] += change
+            row["success"] = row["passed"] / n
+            row["breakages"] = 6 if group in ("A", "All") else 0
+            row["vs_baseline"] = scores["full_vs_reported"] = {
+                "estimate": change / n,
+                "interval": [(change - 6) / n, (change + 6) / n],
+            }
+        doc["primary"] = doc["by_worker"]["C"]["full_vs_reported"]
+        doc["verdict"] = (
+            "Positive paired difference on the held-out worker for these generated tasks."
+        )
+        self.assertTrue(self.report(doc)["complete"])
+        result = self.export("a" * 64, "--chart")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, self.export("a" * 64, "--chart").stdout)
+        for forbidden in ("private trace", "script>", "href=", "a" * 64, "b" * 64):
+            self.assertNotIn(forbidden, result.stdout)
+        svg = ET.fromstring(result.stdout)
+        ns = "{http://www.w3.org/2000/svg}"
+        self.assertEqual(svg.attrib["role"], "img")
+        self.assertIn("95%", svg.findtext(ns + "desc"))
+        points = [float(dot.attrib["cx"]) for dot in svg.iter(ns + "circle")]
+        self.assertEqual(len(points), 4)
+        held, dev_a, zero, all_workers = points
+        self.assertLess(dev_a, zero)
+        self.assertLess(zero, all_workers)
+        self.assertLess(all_workers, held)
+        self.assertAlmostEqual(held - zero, 2 * (zero - dev_a), places=1)
+        text = " ".join(svg.itertext())
+        for label in ("33/72", "21/72", "+16.7", "+8.3", "+25.0", "-8.3", "69/216"):
+            self.assertIn(label, text)
+        self.assertLess(text.index("Worker C"), text.index("Worker A"))
+
+    def test_chart_never_publishes_incomplete_or_mismatched_scores(self):
+        for doc, digest in (
+            (self.fixture, "c" * 64),
+            ({**self.fixture, "attempts": 1079}, "a" * 64),
+        ):
+            self.report(doc)
+            result = self.export(digest, "--chart")
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("No matching complete transfer receipt", result.stderr)
 
     def test_inconsistent_or_unfinished_receipts_never_expose_scores(self):
         rejected = self.fixture["rejected"]["full"][0]

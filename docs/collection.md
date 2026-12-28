@@ -97,6 +97,12 @@ python3 -B -m reports.transfer --expected-sha256 APPROVED_DIGEST
 
 The command prints aggregate tables. It returns exit 2 for a mismatched digest, a stopped run or an inconsistent summary. It checks arithmetic and the recorded commitment. It cannot authenticate a replaced receipt or reconstruct a missing audit. Keep the original directory private.
 
+To share the comparison without publishing the private receipt, use `--chart` to print an SVG with fixed labels, matched pass counts and 95% intervals. The first row shows the held-out worker. The other rows are descriptive. Review the output before sharing it. Use a new path and keep the terminal output from the evaluator private.
+
+```sh
+(set -C && python3 -B -m reports.transfer --expected-sha256 APPROVED_DIGEST --chart > transfer.svg)
+```
+
 To view the result alongside a different local study, supply an **absolute path** to an existing ledger with a private `study/` directory. For example, from a separate completed study you can use your desktop ledger as the destination.
 
 ```sh
