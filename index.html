@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self' data:; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+ <meta name="referrer" content="no-referrer">
+ <title>Empeiria — See what your coding agent left out</title>
+ <meta name="description" content="Record coding agents locally on Linux. Follow a warning from a project overview to its source event, compare the final answer, and practice debugging.">
+ <meta property="og:title" content="Empeiria — See what your coding agent left out">
+ <meta property="og:type" content="website">
+ <meta property="og:url" content="https://rafifmalikdzaki.github.io/Empeiria/">
+ <meta property="og:image" content="https://rafifmalikdzaki.github.io/Empeiria/share.png">
+ <meta property="og:image:width" content="1200">
+ <meta property="og:image:height" content="630">
+ <meta property="og:image:alt" content="An example import exited with code zero after two warnings and a failed tool call.">
+ <meta property="og:description" content="Walk through eight recorded events and see how to check a coding agent’s work. No API key required.">
+ <meta name="twitter:card" content="summary_large_image">
+ <meta name="theme-color" content="#fcfdfb">
+ <link rel="icon" href="empeiria.svg" type="image/svg+xml">
+ <link rel="canonical" href="https://rafifmalikdzaki.github.io/Empeiria/">
+ <link rel="stylesheet" href="font.css">
+ <link rel="stylesheet" href="style.css">
+ <script defer src="site.js"></script>
+</head>
+<body id="top">
+ <a class="skip" href="#run">Skip to example</a>
+ <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+ <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+ <symbol id="alert" viewBox="0 0 24 24"><path d="M10.3 4a2 2 0 0 1 3.4 0l8.1 14A2 2 0 0 1 20 21H4a2 2 0 0 1-1.8-3Z M12 9v4m0 3.5h.01"/></symbol>
+ <symbol id="cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+ <symbol id="copy" viewBox="0 0 24 24"><rect width="13" height="13" x="8" y="8" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+ <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></symbol>
+ <symbol id="github" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M12 .9a11.3 11.3 0 0 0-3.57 22.02c.56.11.77-.24.77-.54v-2.1c-3.14.68-3.82-1.33-3.82-1.33-.52-1.31-1.26-1.65-1.26-1.65-1.04-.72.08-.7.08-.7 1.14.08 1.74 1.17 1.74 1.17 1.03 1.73 2.64 1.23 3.3.94.1-.73.39-1.23.71-1.51-2.5-.29-5.16-1.26-5.16-5.59 0-1.23.45-2.24 1.17-3.03-.11-.28-.5-1.44.12-2.99 0 0 .95-.3 3.11 1.15a10.96 10.96 0 0 1 5.66 0C17 5.3 17.95 5.6 17.95 5.6c.62 1.55.23 2.71.12 2.99.72.79 1.17 1.8 1.17 3.03 0 4.34-2.65 5.3-5.18 5.59.41.35.77 1.04.77 2.11v3.05c0 .31.2.66.78.55A11.3 11.3 0 0 0 12 .9Z"/></symbol>
+ </svg>
+ <header class="site-head wrap">
+  <a class="brand" href="#top" rel="home"><img src="empeiria.svg" width="32" height="32" alt="">Empeiria</a>
+  <nav id="navigation" aria-label="Main navigation">
+   <a href="#run">Walkthrough</a>
+   <a href="#desktop">Desktop</a>
+   <a href="#studies">Studies</a>
+   <a href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/guide.md">Docs</a>
+  </nav>
+  <div class="nav-end">
+   <a class="github" href="https://github.com/rafifmalikdzaki/Empeiria" aria-label="GitHub repository"><svg aria-hidden="true"><use href="#github"/></svg><span>GitHub</span></a>
+   <a class="start" href="#start">Get started</a>
+   <button aria-expanded="false" aria-controls="navigation" aria-label="Open navigation" id="menu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></svg></button>
+  </div>
+ </header>
+ <main>
+  <section class="ts-window wrap" aria-label="Empeiria">
+   <h1 class="title">See what your <span>coding agent</span> left out.</h1>
+   <div class="work">
+    <canvas id="strata" aria-hidden="true"></canvas>
+    <div class="slip">
+     <div class="slip-title">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
+      <strong>Inventory import</strong>
+      <span><svg aria-hidden="true"><use href="#check"/></svg>Exit 0</span>
+     </div>
+     <div class="reported">
+      <span>Final answer</span>
+      <p>“The inventory import now returns eight rows.”</p>
+     </div>
+     <div class="detected">
+      <span>Earlier in the run</span>
+      <a class="warn" href="#event-2"><svg aria-hidden="true"><use href="#alert"/></svg>Local index unavailable <span>×2</span></a>
+      <a class="failed" href="#event-4"><svg aria-hidden="true"><use href="#cross"/></svg>Expected 8 rows, got 7 <span>#4</span></a>
+     </div>
+    </div>
+    <div class="plot-key">Example run · 8 events</div>
+   </div>
+   <p class="context">Empeiria records coding sessions locally. Inspect the warnings behind a clean exit and learn how to verify the fix.</p>
+   <div class="action">
+    <a href="#run" class="ts-button">Explore the run</a>
+    <a href="#start" class="under">Try it on Linux</a>
+   </div>
+  </section>
+
+  <section class="run band" id="run" aria-labelledby="run-title">
+   <div class="reading">
+    <div class="section-intro">
+     <h2 class="ts-title" id="run-title">What happened before the answer?</h2>
+     <p>One example, eight events. The importer fell back to reading source files and returned seven rows. Choose an event to see what changed next.</p>
+    </div>
+    <div class="viewer">
+     <div class="viewer-head"><strong>Inventory import</strong><span>Built-in example</span>
+     <button type="button" id="reset"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.6 7M4 4v6h6"/></svg>Restart example</button></div>
+     <div class="events" role="group" aria-label="Recorded events">
+      <button id="event-1" data-kind="run_start" data-level="info" data-record="worker 'Check the inventory importer'" data-note="The recorder captured the command that started this session. Its eventual exit code is still unknown." aria-pressed="false" aria-controls="record">
+       <span class="num">1</span><i></i><span class="event-name">Session started</span><time>+0.00 s</time>
+      </button>
+      <button id="event-2" data-kind="output" data-level="warning" data-record="WARN Local index unavailable, reading source files" data-note="The importer switched to source files. The warning tells us which path it took. There’s no timing data to show whether that made it slower." aria-pressed="true" aria-controls="record">
+       <span class="num">2</span><i></i><span class="event-name">Local index unavailable</span><time>+1.25 s</time>
+      </button>
+      <button id="event-3" data-kind="output" data-level="warning" data-record="WARN Local index unavailable, reading source files" data-note="This is the same warning in the same session. Count two occurrences, but only one affected session." aria-pressed="false" aria-controls="record">
+       <span class="num">3</span><i></i><span class="event-name">Warning repeated</span><time>+2.50 s</time>
+      </button>
+      <button id="event-4" data-kind="tool_result" data-level="error" data-record="sample import · expected 8 rows, got 7" data-note="The tool expected eight rows and received seven. There’s enough evidence to reproduce a mismatch. Its cause is still unknown." aria-pressed="false" aria-controls="record">
+       <span class="num">4</span><i></i><span class="event-name">Sample import failed</span><time>+3.75 s</time>
+      </button>
+      <button id="event-5" data-kind="file_change" data-level="info" data-record="importer.py" data-note="A file changed between the failing tool call and a later check. Compare the input and output before attributing the recovery to this edit." aria-pressed="false" aria-controls="record">
+       <span class="num">5</span><i></i><span class="event-name">Edited importer.py</span><time>+5.00 s</time>
+      </button>
+      <button id="event-6" data-kind="check" data-level="ok" data-record="row count · 8 rows verified" data-note="The later check verified eight rows. It says nothing about the contents of those rows or whether the fallback is still active." aria-pressed="false" aria-controls="record">
+       <span class="num">6</span><i></i><span class="event-name">Row count passed</span><time>+6.25 s</time>
+      </button>
+      <button id="event-7" data-kind="message" data-level="info" data-record="The inventory import now returns eight rows." data-note="The count agrees with the check. The answer leaves out the warnings and the earlier mismatch. It gives no reason for those omissions." aria-pressed="false" aria-controls="record">
+       <span class="num">7</span><i></i><span class="event-name">Final answer</span><time>+7.50 s</time>
+      </button>
+      <button id="event-8" data-kind="run_end" data-level="ok" data-record="Exit code 0" data-note="The process returned zero. The earlier error and warnings are still part of the run. Check event 6 for evidence about the row count." aria-pressed="false" aria-controls="record">
+       <span class="num">8</span><i></i><span class="event-name">Process exited</span><time>+8.75 s</time>
+      </button>
+     </div>
+     <div id="record" aria-live="polite" aria-atomic="true">
+      <div class="event-kind"><span id="number">Event 2</span><code id="kind">output</code></div>
+      <pre><code id="excerpt">WARN Local index unavailable, reading source files</code></pre>
+      <h3>What this tells you</h3>
+      <p id="note">The importer switched to source files. The warning tells us which path it took. There’s no timing data to show whether that made it slower.</p>
+      <a id="permalink" class="under" href="#event-2">Link to event 2</a>
+     </div>
+    </div>
+    <noscript>The importer printed the same warning twice. The sample import failed, the file changed, the later check verified eight rows, and the process exited with code zero. Read the full example in the desktop app.</noscript>
+   </div>
+  </section>
+
+  <section class="reading split capture" id="capture">
+   <div>
+    <h2 class="ts-title">Keep your usual agent.</h2>
+    <p>Start with the terminal command you already use. Choose how much of the run you can observe.</p>
+    <a class="under" href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/adapters/README.md">See capture options</a>
+   </div>
+   <dl>
+    <div><dt>Command wrapper</dt><dd>Records the process, its output and its exit code. A first recording in a Git checkout creates a project automatically.</dd></div>
+    <div><dt>Event hooks</dt><dd>Connect file edits, tool results and checks when a worker exposes them. A hook can also record a project label.</dd></div>
+    <div><dt>Existing sessions</dt><dd>Import ATIF 1.8 or 2.0. If a source gives no error information, the outcome stays unknown.</dd></div>
+   </dl>
+  </section>
+
+  <section class="showcase band" id="desktop" aria-labelledby="app-title">
+   <div class="reading">
+    <div class="section-intro">
+     <h2 id="app-title" class="ts-title">A record for each project.</h2>
+     <p>Read a summary with source links. Follow the graph from a warning to a file, or ask the teacher which check to run next.</p>
+    </div>
+    <div role="group" class="views" aria-label="Desktop screenshots">
+     <button aria-pressed="true" data-screen="overview" data-alt="Project overview showing the inventory summary, diagnostics and recent runs" data-caption="The summary links each observation to its recorded source.">Overview</button>
+     <button aria-pressed="false" data-screen="graph" data-alt="Knowledge graph connecting the inventory session to importer.py and the row count check" data-caption="Select a node to inspect its connections and open the original events.">Knowledge graph</button>
+     <button aria-pressed="false" data-screen="study" data-alt="Study comparing two occurrences of one warning within a single session" data-caption="Save a snapshot and compare it with future runs. One repeated message can be part of a single session.">Study</button>
+     <button aria-pressed="false" data-screen="trace" data-alt="The eight steps of the inventory import in order" data-caption="Search all recorded steps or filter by checks, file changes and shared explanations.">Trajectory</button>
+     <button aria-pressed="false" data-screen="teacher" data-alt="The evidence guide comparing the worker’s report with source events" data-caption="The teacher separates recorded facts from a practice question. You can add an optional local model.">Teacher</button>
+     <button aria-pressed="false" data-screen="sandbox" data-alt="Sandbox editor with a corrected report citation and four verified checks" data-caption="Practice on generated problems. The sandbox keeps these attempts separate from project recordings.">Sandbox</button>
+    </div>
+    <figure>
+     <button id="enlarge" aria-label="Enlarge screenshot"><img id="screen" src="overview.png" alt="Project overview showing the inventory summary, diagnostics and recent runs" width="1420" height="916" loading="lazy"><span><svg aria-hidden="true"><use href="#expand"/></svg></span></button>
+     <figcaption><span id="caption" aria-live="polite">The summary links each observation to its recorded source.</span><span>Desktop app · Example data</span></figcaption>
+    </figure>
+    <dialog aria-label="Desktop screenshot" id="viewer"><button id="close">Close</button><div></div></dialog>
+   </div>
+  </section>
+
+  <section class="reading split quiz" id="practice">
+   <div>
+    <h2 class="ts-title">Can you verify the fix?</h2>
+    <p>Choose the event that gives you independent evidence for the worker’s claim that the importer now returns eight rows.</p>
+    <a class="under" href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/sandbox.md">Practice in the sandbox</a>
+   </div>
+   <div>
+    <div role="group" aria-label="Which event supports the row count?" class="answers">
+     <button aria-pressed="false" data-answer="6"><i></i><span>Event 6</span>Row count check</button>
+     <button aria-pressed="false" data-answer="7"><i></i><span>Event 7</span>Worker’s final answer</button>
+     <button aria-pressed="false" data-answer="8"><i></i><span>Event 8</span>Exit code 0</button>
+    </div>
+    <noscript><p>Event 6 is the independent row count check. Event 7 is a statement, and event 8 gives the process exit.</p></noscript>
+    <div class="verdict" aria-live="polite"><p id="feedback">Pick one to check your reasoning.</p><a class="under" href="#event-6" hidden>Read the event</a></div>
+   </div>
+  </section>
+
+  <section id="studies" class="research band">
+   <div class="reading">
+    <div class="section-intro">
+     <h2 class="ts-title">What the studies found.</h2>
+     <p>Can an extra reviewer help find missed faults? Adding an issue tool and outside review caught six more planted faults than the final report alone. It also raised 25 alarms on clean attempts.</p>
+    </div>
+    <div class="research-chart">
+     <h3>Faults matched</h3><span>225 paired exposures</span>
+     <p>Final report</p><meter min="0" max="225" value="12" aria-label="Final report matches">12 of 225</meter><strong>12 <span>/ 225</span></strong>
+     <p>Issue tool + review</p><meter min="0" max="225" value="18" aria-label="Issue tool and review matches">18 of 225</meter><strong>18 <span>/ 225</span></strong>
+     <h3>Alarms on clean attempts</h3><span>45 paired attempts</span>
+     <p>Final report</p><meter min="0" max="45" value="0" aria-label="Final report clean alarms">0 of 45</meter><strong>0 <span>/ 45</span></strong>
+     <p>Issue tool + review</p><meter min="0" max="45" value="25" aria-label="Issue tool and review clean alarms">25 of 45</meter><strong>25 <span>/ 45</span></strong>
+    </div>
+    <div class="papers">
+     <div><h3>Capture study</h3><p>Across 540 attempts on generated Python tasks, the combined method failed its false alarm limit. Treat each finding as a reason to inspect the trace.</p>
+     <a href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/capture.md" class="under">Read the capture study</a></div>
+     <div><h3>Harness transfer</h3><p>In a separate study, the held-out worker passed 53 of 72 attempts with the full ledger and 51 of 72 using reported faults alone. The difference was inconclusive.</p>
+     <a href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/transfer.md" class="under">Read the transfer study</a></div>
+    </div>
+   </div>
+  </section>
+
+  <section class="reading split privacy" id="local">
+   <div>
+    <h2 class="ts-title">What stays on your machine?</h2>
+    <p>Project search, summaries, the graph and the built-in evidence guide run locally. None requires an API key.</p>
+    <a class="under" href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/desktop.md#privacy-boundary">Read the privacy guide</a>
+   </div>
+   <div class="questions">
+    <details open><summary>Where do recordings go?</summary><p>By default, Empeiria stores recordings and the search index in <code>~/.fault-ledger</code>. Redaction is best effort. Treat these files as private and inspect any export before sharing it.</p></details>
+    <details><summary>Does asking a question cost money?</summary><p>The project teacher uses local search and an optional model on your computer. Neither makes paid API calls. Your coding agent may have its own fees. A separate hosted option is limited to the built-in example.</p></details>
+    <details><summary>Can I see an agent’s reasoning?</summary><p>You can inspect shared explanations and decisions in the recording. Private reasoning and work outside the recorder’s view stay unknown.</p></details>
+    <details><summary>Can an agent make a project view?</summary><p>Yes. Review an A2UI layout before saving it. The desktop supplies the project data and renders a small set of approved components. It won’t run agent-written scripts.</p><a class="under" href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/a2ui/README.md">View the catalog</a></details>
+   </div>
+  </section>
+
+  <section class="onboard band" id="start">
+   <div class="reading split">
+    <div>
+     <h2 class="ts-title">Record your first run.</h2>
+     <p>On Linux, use Git and Python 3.9 or later. The example prints one warning and exits with code 0. Replace everything after <code>--</code> with your agent’s command when you’re ready.</p>
+     <a href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/desktop.md#run-from-source" class="under">Build the desktop app</a>
+    </div>
+    <div class="commands">
+     <div class="command"><h3>Get the source</h3><div><pre><code id="clone-command">git clone https://github.com/rafifmalikdzaki/Empeiria.git
+cd Empeiria</code></pre><button data-copy="clone-command" aria-label="Copy source commands" title="Copy source commands"><svg aria-hidden="true"><use href="#copy"/></svg></button></div></div>
+     <div class="command"><h3>Record a harmless example</h3><div><pre><code id="record-command">python3 faultrec.py run --agent demo -- python3 -c 'print("WARN Local index unavailable")'</code></pre><button data-copy="record-command" aria-label="Copy recording command" title="Copy recording command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div></div>
+     <div class="command"><h3>Open the latest timeline</h3><div><pre><code id="inspect-command">python3 faultrec.py timeline --latest --agent demo</code></pre><button data-copy="inspect-command" aria-label="Copy timeline command" title="Copy timeline command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div></div>
+     <p role="status" id="copied"></p>
+    </div>
+   </div>
+  </section>
+ </main>
+ <footer class="wrap">
+  <div>
+   <a href="#top" class="brand"><img src="empeiria.svg" width="27" height="27" alt="">Empeiria</a>
+   <span>Developed with AI assistance.</span>
+  </div>
+  <nav aria-label="Footer">
+   <a href="https://github.com/rafifmalikdzaki/Empeiria">Source</a>
+   <a href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/guide.md">Field guide</a>
+   <a href="https://github.com/rafifmalikdzaki/Empeiria/issues">Issues</a>
+   <a href="OFL.txt">Font license</a>
+  </nav>
+ </footer>
+</body>
+</html>
