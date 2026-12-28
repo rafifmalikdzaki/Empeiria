@@ -338,7 +338,14 @@ class Graph:
 
     def fragment(self):
         """Persist the contribution of one session, independent of project ordering."""
+        # An overview only quotes the latest request and the observed answer.
+        # The full trajectory already has its own table in the index.
+        answer = self.sessions[0]["answer"]
+        question = next(
+            (e["id"] for e in reversed(self.evidence) if e["role"] == "user"), None
+        )
         return {
+            "highlights": [e for e in self.evidence if e["id"] in (question, answer)],
             "sessions": self.sessions,
             "nodes": self.nodes,
             "edges": list(self.edges.values()),
@@ -349,9 +356,9 @@ class Graph:
             "fingerprints": self.fingerprints,
         }
 
-    def merge(self, part, evidence):
+    def merge(self, part):
         self.sessions.extend(part["sessions"])
-        self.evidence.extend(evidence)
+        self.evidence.extend(part["highlights"])
         self.fingerprints.update(part["fingerprints"])
         for key, node in part["nodes"].items():
             old = self.nodes.get(key)
@@ -410,7 +417,7 @@ class Graph:
             "graph": graph,
             "study": {"fingerprint": fingerprint, "topics": topics, "checks": checks},
         }
-        return overview(view)
+        return overview(view, self.topics)
 
 
 def build(directory, key):

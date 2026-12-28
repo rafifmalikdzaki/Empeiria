@@ -88,6 +88,52 @@ class Pages(PrivateHome):
         self.assertIn("violet canary found ten empty bins", sources[0]["excerpt"])
         self.assertNotIn("outside-project", str(local.call_args))
 
+    def test_warm_page_queries_skip_the_project_graph(self):
+        view = self.ask(outline=True)
+        first = view["evidence"][0]
+        with patch(
+            "ledger.page_index._unpack", side_effect=AssertionError("read overview")
+        ):
+            self.assertTrue(self.scan("violet canary"))
+            found = self.ask("project_sources", refs=[first["id"]])
+            self.assertEqual(found["events"], [first])
+            page = self.ask("project_trajectory", run=first["run"])
+            self.assertTrue(page["total"])
+
+    def test_outline_updates_merge_summaries_without_decoding_unchanged_trajectories(
+        self,
+    ):
+        self.ask(outline=True)
+        self.send("output", run="two", text="WARN Damaged record")
+        with patch(
+            "ledger.page_index._events", side_effect=AssertionError("read full session")
+        ):
+            view = self.ask(outline=True)
+        raw = project_graph.build(projects.Directory(), self.key)
+        for key in ("stats", "summary", "runs", "study", "graph"):
+            self.assertEqual(view[key], raw[key], key)
+        self.assertEqual(self.ask()["evidence"], raw["evidence"])
+
+    def test_newest_request_and_answer_remain_paired_after_an_older_session_changes(
+        self,
+    ):
+        self.send("run_start", run="latest", project="Census")
+        self.send("message", run="latest", role="user", text="First question")
+        self.send("message", run="latest", role="user", text="Last question")
+        self.send("message", run="latest", role="final", text="Last observation")
+        self.send("run_end", "ok", run="latest", exit_code=0)
+        self.ask(outline=True)
+        self.send("output", run="one", text="WARN Late line")
+        view = self.ask(outline=True)
+        prose = {line["kind"]: line["text"] for line in view["summary"]}
+        self.assertIn("Last question", prose["request"])
+        self.assertIn("Last observation", prose["answer"])
+        self.assertNotIn("First question", prose["request"])
+        self.assertEqual(
+            view["summary"],
+            project_graph.build(projects.Directory(), self.key)["summary"],
+        )
+
     def test_cached_read_skips_analysis_only_reanalyses_changed_sessions(self):
         old = self.ask()
         self.assertEqual(old["stats"]["recovered"], 3)

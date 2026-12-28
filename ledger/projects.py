@@ -305,11 +305,16 @@ def dispatch(req):
         "project_sources",
         "project_trajectory",
     }:
-        from teach import local, projects
+        from . import page_index
 
-        from . import page_index, project_study, sections
-
-        with page_index.index(directory, req.get("project")) as pages:
+        overview = action not in {
+            "project_sources",
+            "project_search",
+            "project_trajectory",
+        }
+        with page_index.index(
+            directory, req.get("project"), overview=overview
+        ) as pages:
             if action == "project_sources":
                 return pages.sources(req.get("refs"))
             if action == "project_trajectory":
@@ -321,9 +326,17 @@ def dispatch(req):
                     )
                 }
             if action == "project_ask":
+                from teach import projects
+
                 return projects.ask(pages, req)
             if action == "project_snapshot":
+                from . import project_study
+
                 return project_study.snapshot(pages.view, req)
+            from teach import local
+
+            from . import sections
+
             sections.attach(pages.view)
             if action in {"project_section", "project_archive"}:
                 return sections.save(pages.view, req)

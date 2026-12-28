@@ -22,7 +22,7 @@ from . import journal, project_graph
 from .project_events import short
 
 # Bump for any change to event excerpts, graph rules, or the storage layout.
-_VERSION = 4
+_VERSION = 5
 _APPLICATION = 0x45504A31
 _CHECKSUM = "user.empeiria.project-checksum"
 _DATABASE_ERRORS = (sqlite3.Error, zlib.error, OSError, ValueError, KeyError, TypeError)
@@ -209,16 +209,15 @@ def _refresh(db, directory, project, stamp, versions):
             db.execute(
                 "insert into sessions values (?,?,?)", (sid, signature, _pack(fragment))
             )
-            evidence = graph.evidence
         else:
             row = db.execute(
                 "select fragment from sessions where sid=?", (sid,)
             ).fetchone()
             fragment = _unpack(row[0])
-            evidence = _events(db, sid)
-        combined.merge(fragment, evidence)
+        combined.merge(fragment)
     view = combined.result()
-    header = {k: v for k, v in view.items() if k != "evidence"}
+    del view["evidence"]
+    header = dict(view)
     header["study"] = {**header["study"], "snapshots": []}
     db.execute("delete from overview")
     db.execute("insert into overview values (?,?)", (stamp, _pack(header)))
@@ -394,7 +393,7 @@ class Pages:
 
 
 @contextmanager
-def index(directory, key):
+def index(directory, key, *, overview=True):
     project = directory.get(key)
     stamp, versions = _version(directory, project)
     name = "p-" + hashlib.sha256(key.encode()).hexdigest()[:32] + ".sqlite"
@@ -405,14 +404,25 @@ def index(directory, key):
             if os.fstat(folder).st_mode & 0o077:
                 raise PermissionError("unsafe index directory")
             cached = stack.enter_context(closing(_open(folder, name)))
-            saved, raw = cached.execute("select stamp,header from overview").fetchone()
-            header = _unpack(raw)
-            if saved == stamp and header["project"] == project:
-                header["study"]["snapshots"] = [
-                    s for s in journal.rows("project_studies") if s["record_id"] == key
-                ]
-            else:
-                header = None
+            # The stamp covers the full project identity and membership. Source,
+            # search and trajectory queries never need the compressed graph.
+            column = "header" if overview else "null"
+            saved, raw = cached.execute(
+                f"select stamp,{column} from overview"
+            ).fetchone()
+            header = None
+            if saved == stamp:
+                if not overview:
+                    header = {}
+                else:
+                    header = _unpack(raw)
+                    if header["project"] != project:
+                        raise ValueError("inconsistent project index")
+                    header["study"]["snapshots"] = [
+                        s
+                        for s in journal.rows("project_studies")
+                        if s["record_id"] == key
+                    ]
         except _DATABASE_ERRORS:
             cached = header = None
         if header is not None:

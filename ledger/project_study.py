@@ -34,7 +34,7 @@ def check_totals(stats):
     return (", ".join(parts[:-1]) + " and " if len(parts) > 1 else "") + parts[-1] + "."
 
 
-def _summary(view, nodes):
+def _summary(view, nodes, topics):
     stats = view["stats"]
     sessions = view["runs"]
     study = view["study"]
@@ -43,7 +43,11 @@ def _summary(view, nodes):
     last = sessions[0]
     evidence = {e["id"]: e for e in view["evidence"]}
     task = next(
-        (e for e in view["evidence"] if e["run"] == last["id"] and e["role"] == "user"),
+        (
+            e
+            for e in reversed(view["evidence"])
+            if e["run"] == last["id"] and e["role"] == "user"
+        ),
         None,
     )
     if task:
@@ -92,12 +96,12 @@ def _summary(view, nodes):
         if top["runs"] == 1 and count > 1:
             line = f"“{topic['label']}” appeared {times}, all in the same session."
         elif top["runs"] > 1 and stats["passed"]:
-            affected = {evidence[ref]["run"] for ref in refs}
+            affected = topics[top["node"]]["runs"]
             example = next(
                 (
                     s
                     for s in sessions
-                    if s["outcome"] == "passed" and s["id"] in affected
+                    if s["outcome"] == "passed" and s["node"] in affected
                 ),
                 None,
             )
@@ -152,7 +156,7 @@ def _summary(view, nodes):
         }
 
 
-def overview(view):
+def overview(view, topic_sessions):
     study = view["study"]
     sessions = view["runs"]
     checks = study["checks"]
@@ -163,7 +167,7 @@ def overview(view):
     view["stats"] = {
         "sessions": len(sessions),
         "agents": kinds["agent"],
-        "events": len(view["evidence"]),
+        "events": sum(s["events"] for s in sessions),
         "passed": outcomes["passed"],
         "failed": outcomes["failed"],
         "unknown": outcomes["unknown"],
@@ -185,7 +189,7 @@ def overview(view):
         "unmatched": sum(len(t["unmatched"]) for t in topics),
         "comparable": sum(t["comparable"] for t in topics),
     }
-    view["summary"] = list(_summary(view, nodes))
+    view["summary"] = list(_summary(view, nodes, topic_sessions))
     study["snapshots"] = [
         r
         for r in journal.rows("project_studies")
