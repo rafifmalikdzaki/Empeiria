@@ -87,6 +87,25 @@ Keep the development evidence, seed and receipt private. Submit the combined SHA
 
 Only the approved one-time evaluator may generate its private projects. With the exact authorized combined digest, run `python3 -B -m studies.transfer_run run --approved-sha256 APPROVED_DIGEST` once. A failed or interrupted opening consumes this set. Keep the failure record. Never remove the marker, select a different seed after looking at outcomes or reopen the projects. The repository’s locked evaluation directories are outside this experiment.
 
+### Read a completed evaluation
+
+Keep the controller attached to a durable terminal for the full run. Wait for exit zero and a completion receipt before reporting any scores. The controller checks saved worker runs, selections and verifier outcomes before writing the receipt. Use the report reader in the current source tree and the original approved digest. Point `FAULT_LEDGER_HOME` at the completed study's ledger root.
+
+```sh
+python3 -B -m reports.transfer --expected-sha256 APPROVED_DIGEST
+```
+
+The command prints aggregate tables. It returns exit 2 for a mismatched digest, a stopped run or an inconsistent summary. It checks arithmetic and the recorded commitment. It cannot authenticate a replaced receipt or reconstruct a missing audit. Keep the original directory private.
+
+To view the result alongside a different local study, supply an **absolute path** to an existing ledger with a private `study/` directory. For example, from a separate completed study you can use your desktop ledger as the destination.
+
+```sh
+python3 -B -m reports.transfer --expected-sha256 APPROVED_DIGEST \
+  --save-comparison "$HOME/.fault-ledger"
+```
+
+This creates `study/transfer-comparison.json` with owner-only permissions. It contains aggregate scores, resource totals, the two receipt digests and policy decisions. It excludes prompts, per-attempt records, seeds and task keys. The command refuses to replace an existing file. It leaves both original `study/transfer/` directories intact. Open [Studies](desktop.md#start-with-the-studies) with the destination ledger selected.
+
 ### Interrupted evaluation
 
 If the terminal stops reporting progress, check the original controller and its server before taking action. An opening marker proves that the evaluation was opened. It cannot tell you whether the process is still running. The app reads the saved attempt count and terminal markers. A controller that catches an exception writes `aborted.json`. A process killed from outside may leave only the opening marker.

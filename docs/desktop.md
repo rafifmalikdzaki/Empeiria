@@ -15,6 +15,12 @@ An example always has an **Example** marker. The header of an actual recording g
 
 Launch `empeiria --sandbox` or choose **Sandbox**. The Debian package also includes an **Open Sandbox** action for desktop menus that support it. Run the deliberately incorrect report, compare the example fix with **Changes**, and follow each result to its recorded event. The [sandbox guide](sandbox.md) covers the CodeMirror editor, CLI, scratchpad, private history and pinned Docker image. The app loads the editor when you first open the workspace. A direct launch leaves the personal session list unopened until you navigate to it.
 
+## Start with the studies
+
+Launch `empeiria --studies` or choose **Open Studies** in a supported desktop menu. The app reads local summaries and progress markers. It leaves the session list unopened until you request it. Use **Update** to read the summaries again.
+
+**This workspace** and **Saved comparison** appear together when you have [saved a separate result](collection.md#read-a-completed-evaluation). If this workspace has no complete result and a valid saved comparison exists, Empeiria shows the saved one first. Switching evaluations returns to held-out worker C. An interrupted run keeps its own count. Empeiria never combines counts or scores across sources.
+
 **Studies** counts saved attempts for a local transfer evaluation. **Opened** means the opening marker exists. Check the controller separately to confirm it is running. **Stopped** marks an incomplete evaluation whose attempts must stay out of the results. Once the completion record reconciles, switch between the held-out worker, either development worker and all workers. The top comparison shows full ledger against reported only. The four intervals below use the unchanged policy as the reference. **Resources** shows observed use and invalid responses. The desktop reads aggregate results without opening individual transfer attempts.
 
 ## Run from source
@@ -66,6 +72,6 @@ xvfb-run -a -s "-screen 0 1420x916x24" dbus-run-session -- \
   python3 -B desktop/scripts/smoke.py desktop/src-tauri/target/release/empeiria --trial
 ```
 
-This uses a fresh temporary home. Add `--start-in-sandbox` to test the application's direct launch. Add `--sandbox` to exercise report comparison and real Python checks with the local image. The optional `--sandbox-shot NEW.png` captures the generated report after the fix. The optional `--trial` test creates three fake report failures and tests the isolated branch flow. The optional `--lab` path copies an existing practice collection without learner answers and executes a Docker probe. The optional `--trace` switch expects the maintainer’s private 21-event smoke trace and checks the observed answer and warning counts. Neither fixture is distributed. Screenshots may contain private data.
+This uses a fresh temporary home. Use `--start-in-sandbox` or `--start-in-studies` to test either direct launch. Add `--sandbox` to exercise report comparison and real Python checks with the local image. The optional `--sandbox-shot NEW.png` captures the generated report after the fix. The optional `--trial` test creates three fake report failures and tests the isolated branch flow. The optional `--lab` path copies an existing practice collection without learner answers and executes a Docker probe. The optional `--trace` switch expects the maintainer’s private 21-event smoke trace and checks the observed answer and warning counts. Neither fixture is distributed. Screenshots may contain private data.
 
 The build collects runtime dependency licenses, including the [CodeMirror editor](https://github.com/codemirror/view), in `dist/THIRD_PARTY_LICENSES.md`. The vendored [Prompt Kit license](../desktop/src/components/prompt-kit/LICENSE) and [Public Sans font license](../desktop/src/fonts/OFL.txt) are included with the source. The Debian package installs all three notices under `/usr/share/doc/empeiria/`.
