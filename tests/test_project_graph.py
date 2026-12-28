@@ -81,6 +81,10 @@ class ProjectGraph(PrivateHome):
         }.items():
             self.assertEqual(st[key], n, key)
         self.assertEqual(len(view["runs"]), 3)
+        first = next(
+            r for r in view["runs"] if r["run_id"] == "one" and r["agent"] == "demo"
+        )
+        self.assertEqual(first["label"], "worker 'Check the item totals'")
         self.assertEqual(len(view["evidence"]), 18)
         nodes = {n["id"]: n for n in view["graph"]["nodes"]}
         kinds = {n["kind"] for n in nodes.values()}

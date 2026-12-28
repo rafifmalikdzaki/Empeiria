@@ -1,6 +1,7 @@
 """Short, readable excerpts for project pages. Do not copy opaque tool payloads."""
 
 import re
+import shlex
 from collections import defaultdict
 
 from faultbook import runs
@@ -44,7 +45,7 @@ def excerpt(row):
         cmd = data.get("command")
         if isinstance(cmd, list):
             return (
-                short(" ".join(a for a in cmd if isinstance(a, str)))
+                short(shlex.join(a for a in cmd if isinstance(a, str)))
                 or "Session started"
             )
         return short(data.get("title")) or "Session started"
