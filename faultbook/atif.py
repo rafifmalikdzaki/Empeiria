@@ -13,7 +13,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import project_id, store
+from . import metrics, project_id, store
 from .inputs import document, parse
 from .redact import clean, redact_slices
 
@@ -97,6 +97,55 @@ def _content(parts):
     return "".join(result)
 
 
+def _interval(item):
+    start, end = _time(item.get("start_time")), _time(item.get("end_time"))
+    return (
+        {"span": [start, end]}
+        if start is not None and end is not None and start < end
+        else {}
+    )
+
+
+def _usage(item):
+    values = metrics.normalize(item.get("metrics"))
+    return {"usage": values} if values else {}
+
+
+def _snapshots(records):
+    """Put each merged usage report at its last update, keeping all event slices."""
+    latest = {}
+    starts = {}
+    turn = 0
+
+    def merge(key, item):
+        raw = item.get("metrics")
+        if isinstance(raw, dict):
+            previous = latest.get(key, {})
+            counters = previous.pop("metrics", {})
+            counters.update({k: v for k, v in raw.items() if v is not None})
+            item["metrics"] = counters
+            latest[key] = item
+        if item.get("start_time"):
+            starts[key] = item["start_time"]
+        if item.get("end_time") and key in starts:
+            item.setdefault("start_time", starts[key])
+
+    for ref, event in records:
+        step = _object(event.get("step", {}))
+        if step.get("source") in ("user", "system"):
+            turn += 1
+        if step:
+            response = ref.get("response_id")
+            merge(("step", _id(response) if response is not None else turn), step)
+            if step.get("stop_reason") is not None:
+                turn += 1
+        actions = _items(step.get("actions", []))
+        if "action" in event:
+            actions.append(_object(event["action"]))
+        for action in actions:
+            merge(("action", _id(action["action_id"])), action)
+
+
 @dataclass
 class _Run:
     version: str
@@ -145,8 +194,10 @@ class _Run:
         if isinstance(origin, dict):
             info.update(project_id.tag(origin.get("project")))
         yield self.row(self.start, "run_start", **info)
+        copied = False
         for source, record in self.records:
             if self.version == LEGACY:
+                copied |= bool(record.get("is_copied_context"))
                 yield from self.legacy_step(source, record)
             elif "observation" in record:
                 info = record["observation"]
@@ -155,7 +206,9 @@ class _Run:
                     fields["stream"] = info["stream"]
                 yield self.row(source, "output", **fields)
             elif "step" in record:
-                yield from self.step(source, _object(record["step"]))
+                step = _object(record["step"])
+                copied |= bool(step.get("original_trajectory_id"))
+                yield from self.step(source, step)
             elif "action" in record:
                 yield self.action(source, _object(record["action"]))
             elif "branch" in record:
@@ -169,12 +222,20 @@ class _Run:
                     trajectory=_pick(patch, "status", "error", "title"),
                 )
         # End of the imported document is not proof of process completion.
+        # Trajectory totals include inherited work. Keep only native calls when
+        # summing several recorded trajectories into a project's usage.
+        final = (
+            {}
+            if copied
+            else metrics.normalize(self.header.get("final_metrics"), totals=True)
+        )
         outcome = _status(self.header) if self.version == CURRENT else "unknown"
         yield self.row(
             self.end,
             "run_end",
             outcome,
             boundary="end of input",
+            **({"usage": final, "usage_scope": "total"} if final else {}),
             **_pick(self.header, "status", "error"),
         )
 
@@ -187,6 +248,7 @@ class _Run:
             role=step["source"],
             text=_content(step["message"]),
             **_pick(step, "is_copied_context"),
+            **({} if step.get("is_copied_context") else _usage(step)),
         )
         calls = {}
         for call in _items(step.get("tool_calls", [])):
@@ -214,14 +276,15 @@ class _Run:
             if cid not in seen:
                 yield self.row(source, "tool_result", action_id=cid, **call)
 
-    def action(self, source, action):
+    def action(self, source, action, *, copied=False):
         aid = _id(action["action_id"])
         if "name" in action:
             self.names[aid] = _id(action["name"])
         if "arguments" in action:
             _object(action["arguments"])
-        if "end_time" in action:
-            source = {**source, "timestamp": action["end_time"]}
+        timestamp = action.get("end_time") or action.get("start_time")
+        if timestamp:
+            source = {**source, "timestamp": timestamp}
         return self.row(
             source,
             "tool_result",
@@ -229,6 +292,8 @@ class _Run:
             action_id=aid,
             name=self.names.get(aid, "unknown"),
             output=_content(action.get("output", [])),
+            **_interval(action),
+            **({} if copied else _usage(action)),
             **_pick(action, "arguments", "errored", "error", "canonical", "event_ids"),
         )
 
@@ -236,6 +301,10 @@ class _Run:
         role = step["source"]
         if role not in ROLES:
             raise ValueError("invalid role")
+        copied = bool(step.get("original_trajectory_id"))
+        # An inference can produce many text and tool rows. Keep its
+        # counters and complete step interval on a single record.
+        measured = {**_interval(step), **({} if copied else _usage(step))}
         actions = {}
         for action in _items(step.get("actions", [])):
             aid = _id(action["action_id"])
@@ -260,11 +329,15 @@ class _Run:
                     role=role,
                     text=_content(content),
                     **fields,
+                    **measured,
                 )
+                measured = {}
                 content = []
             aid = _id(part["action_id"])
-            yield self.action(source, actions.pop(aid, {"action_id": aid}))
-        if content or fields or (not actions and not step.get("content")):
+            yield self.action(
+                source, actions.pop(aid, {"action_id": aid}), copied=copied
+            )
+        if content or fields or measured or (not actions and not step.get("content")):
             yield self.row(
                 source,
                 "message",
@@ -272,9 +345,10 @@ class _Run:
                 role=role,
                 text=_content(content),
                 **fields,
+                **measured,
             )
         for action in actions.values():
-            yield self.action(source, action)
+            yield self.action(source, action, copied=copied)
 
 
 def _legacy(doc, parent=None):
@@ -442,6 +516,7 @@ def _current(meta, lines):
     for run in runs.values():
         if streaming:
             _protect_fragments(run.records)
+            _snapshots(run.records)
         if (
             not streaming
             and "step_count" in run.header

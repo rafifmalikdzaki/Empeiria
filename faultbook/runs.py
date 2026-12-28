@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from adapters import profile_for, project, visibility
 
-from . import store, timeline
+from . import metrics, store, timeline
 from .redact import clean
 
 _WARN = re.compile(r"(?i)^(?:\d{4}-\d\d-\d\dT\S+\s+)?warn(?:ing)?\b")
@@ -209,11 +209,7 @@ class Run:
                 stream=raw["data"].get("stream"),
                 role=part["data"].get("role"),
             )
-            source = raw["data"].get("source")
-            if raw["capture"] == "import" and (
-                not isinstance(source, dict) or not source.get("timestamp")
-            ):
-                value["time"] = None
+            value.update(metrics.event(raw, parts))
             events.append(value)
         final = self.final
         return {
@@ -225,6 +221,7 @@ class Run:
             "incomplete": self.incomplete,
             "visibility": self.visibility,
             "events": events,
+            **metrics.summary(events),
             "answer": final["data"].get("text") if final else None,
             "answer_id": final["event_id"] if final else None,
         }

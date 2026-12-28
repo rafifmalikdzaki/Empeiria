@@ -22,7 +22,7 @@ from . import journal, project_graph
 from .project_events import short
 
 # Bump for any change to event excerpts, graph rules, or the storage layout.
-_VERSION = 5
+_VERSION = 6
 _APPLICATION = 0x45504A31
 _CHECKSUM = "user.empeiria.project-checksum"
 _DATABASE_ERRORS = (sqlite3.Error, zlib.error, OSError, ValueError, KeyError, TypeError)
@@ -54,7 +54,7 @@ def _new():
         pragma user_version={_VERSION};
         create table overview(stamp text, header blob);
         create table sessions(sid text primary key, stamp text, fragment blob);
-        create table events(ref text primary key, sid text, num integer, payload text, kind text, level text, explained integer);
+        create table events(ref text primary key, sid text, num integer, payload text, kind text, level text, explained integer, metered integer);
         create unique index position on events(sid,num);
     """)
     try:
@@ -129,7 +129,7 @@ def _publish(db, folder, name):
 
 def _insert(db, event, extra):
     row = db.execute(
-        "insert into events values (?,?,?,?,?,?,?)",
+        "insert into events values (?,?,?,?,?,?,?,?)",
         (
             event["id"],
             event["run"],
@@ -138,6 +138,7 @@ def _insert(db, event, extra):
             event["kind"],
             event["level"],
             int(bool(event.get("statements"))),
+            int("usage" in event),
         ),
     )
     heading = event["kind"].replace("_", " ") + " " + event["summary"]
@@ -254,6 +255,7 @@ class Pages:
                 "all",
                 "diagnostics",
                 "statements",
+                "usage",
                 "file_change",
                 "check",
                 "tool_result",
@@ -273,6 +275,8 @@ class Pages:
         clause += " where e.sid=?"
         if kind == "diagnostics":
             clause += " and e.level in ('warning','error')"
+        elif kind == "usage":
+            clause += " and e.metered=1"
         elif kind == "statements":
             clause += " and e.explained=1"
         elif kind != "all":

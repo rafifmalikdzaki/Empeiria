@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import faultrec
 from adapters import project, visibility
-from faultbook import store, timeline
+from faultbook import runs, store, timeline
 
 ROOT = Path(__file__).parent
 
@@ -72,6 +72,75 @@ class AdapterTest(unittest.TestCase):
                 )
                 self.assertTrue(any(r["status"] == "error" for r in projected))
                 self.assertFalse(any(r["kind"] == "run_end" for r in projected))
+
+    def test_packed_usage_is_normalized_without_changing_wrapper_output(self):
+        cases = {
+            "codex": [
+                {
+                    "type": "turn.completed",
+                    "usage": {
+                        "input_tokens": 40,
+                        "cached_input_tokens": 10,
+                        "output_tokens": 5,
+                    },
+                }
+            ]
+            * 2,
+            "claude": [
+                {
+                    "type": "result",
+                    "result": "answer",
+                    "total_cost_usd": 0.012,
+                    "usage": {
+                        "input_tokens": 50,
+                        "cache_read_input_tokens": 20,
+                        "cache_creation_input_tokens": 10,
+                        "output_tokens": 10,
+                    },
+                }
+            ],
+            "opencode": [
+                {
+                    "type": "step_finish",
+                    "part": {
+                        "cost": 0.012,
+                        "tokens": {
+                            "input": 50,
+                            "output": 7,
+                            "reasoning": 3,
+                            "cache": {"read": 20, "write": 10},
+                        },
+                    },
+                }
+            ],
+        }
+        for name, lines in cases.items():
+            with self.subTest(name=name):
+                row = store.event(
+                    name,
+                    "one",
+                    "output",
+                    capture="wrapper",
+                    data={
+                        "stream": "stdout",
+                        "text": "\n".join(map(json.dumps, lines)),
+                    },
+                )
+                before = json.dumps(row)
+                view = runs.Run("one", name, "wrapper", [row]).view()
+                self.assertEqual(before, json.dumps(row))
+                self.assertEqual(view["usage"]["input_tokens"], 80)
+                self.assertEqual(view["usage"]["cache_read_tokens"], 20)
+                self.assertEqual(view["usage"]["output_tokens"], 10)
+                if name != "codex":
+                    self.assertEqual(view["usage"]["cost_usd"], 0.012)
+                    self.assertEqual(view["usage"]["cache_write_tokens"], 10)
+                else:
+                    self.assertNotIn("cost_usd", view["usage"])
+                    self.assertEqual(view["usage"]["reports"], 2)
+                if name == "claude":
+                    self.assertEqual(view["answer"], "answer")
+                    self.assertEqual(view["events"][0]["usage"]["scope"], "total")
 
     def test_warning_with_error_envelope_and_missing_status(self):
         raw = {

@@ -4,7 +4,7 @@ import re
 import shlex
 from collections import defaultdict
 
-from faultbook import runs
+from faultbook import metrics, runs
 from faultbook.redact import text
 
 from .labels import uid
@@ -119,19 +119,13 @@ def events(run, session):
         top = max(facts, key=lambda fact: _RANK[runs.level(fact)])
         data = top["data"]
         role = data.get("role")
-        when = raw["time"]
-        source = raw["data"].get("source")
-        if raw["capture"] == "import" and (
-            not isinstance(source, dict) or not source.get("timestamp")
-        ):
-            when = None
         yield (
             {
                 "id": "e-" + uid(session, raw["event_id"]),
                 "event_id": raw["event_id"],
                 "number": number,
                 "run": session,
-                "time": when,
+                **metrics.event(raw, facts),
                 "kind": top["kind"],
                 "level": runs.level(top),
                 "status": top["status"],

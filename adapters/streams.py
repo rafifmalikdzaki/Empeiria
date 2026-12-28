@@ -51,9 +51,38 @@ def codex(raw):
         return "output", "unknown", {"usage": obj(raw.get("usage"))}
 
 
+def _inclusive(base, *extra):
+    values = [base, *(n for n in extra if n is not None)]
+    if all(type(n) is int and n >= 0 for n in values):
+        return sum(values)
+
+
 def claude(raw):
-    if raw.get("type") == "result" and not raw.get("is_error"):
-        return message(raw.get("result"))
+    if raw.get("type") == "result":
+        reply = None if raw.get("is_error") else message(raw.get("result"))
+        usage = obj(raw.get("usage"))
+        if not usage and raw.get("total_cost_usd") is None:
+            return reply
+        read = usage.get("cache_read_input_tokens")
+        written = usage.get("cache_creation_input_tokens")
+        kind, status, data = reply or ("output", "unknown", {})
+        return (
+            kind,
+            status,
+            {
+                **data,
+                "usage_scope": "total",
+                "usage": {
+                    "input_tokens": _inclusive(
+                        usage.get("input_tokens"), read, written
+                    ),
+                    "cache_read_tokens": read,
+                    "cache_write_tokens": written,
+                    "output_tokens": usage.get("output_tokens"),
+                    "cost_usd": raw.get("total_cost_usd"),
+                },
+            },
+        )
     content = obj(raw.get("message")).get("content")
     if isinstance(content, list):
         for block in content:
@@ -68,6 +97,25 @@ def claude(raw):
 
 def opencode(raw):
     part = obj(raw.get("part"))
+    if raw.get("type") == "step_finish":
+        tokens = obj(part.get("tokens"))
+        cache = obj(tokens.get("cache"))
+        read, written = cache.get("read"), cache.get("write")
+        return (
+            "output",
+            "unknown",
+            {
+                "usage": {
+                    "input_tokens": _inclusive(tokens.get("input"), read, written),
+                    "cache_read_tokens": read,
+                    "cache_write_tokens": written,
+                    "output_tokens": _inclusive(
+                        tokens.get("output"), tokens.get("reasoning")
+                    ),
+                    "cost_usd": part.get("cost"),
+                }
+            },
+        )
     if raw.get("type") == "text":
         return message(part.get("text"))
     if raw.get("type") == "tool_use":

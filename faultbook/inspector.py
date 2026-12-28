@@ -41,18 +41,44 @@ def example():
         (
             "tool_result",
             "error",
-            {"name": "sample import", "output": "expected 8 rows, got 7"},
+            {
+                "name": "sample import",
+                "output": "expected 8 rows, got 7",
+                "duration_ms": 980,
+                "usage": {
+                    "input_tokens": 1200,
+                    "output_tokens": 300,
+                    "cache_read_tokens": 600,
+                    "cost_usd": 0.0036,
+                    "cost_source": "estimated",
+                },
+            },
         ),
         ("file_change", "unknown", {"path": "importer.py"}),
         (
             "check",
             "ok",
-            {"name": "row count", "exit_code": 0, "text": "8 rows verified"},
+            {
+                "name": "row count",
+                "exit_code": 0,
+                "text": "8 rows verified",
+                "duration_ms": 740,
+            },
         ),
         (
             "message",
             "unknown",
-            {"role": "final", "text": "The inventory import now returns eight rows."},
+            {
+                "role": "final",
+                "text": "The inventory import now returns eight rows.",
+                "usage": {
+                    "input_tokens": 800,
+                    "output_tokens": 180,
+                    "cache_read_tokens": 200,
+                    "cost_usd": 0.0024,
+                    "cost_source": "estimated",
+                },
+            },
         ),
         ("run_end", "ok", {"exit_code": 0}),
     ]

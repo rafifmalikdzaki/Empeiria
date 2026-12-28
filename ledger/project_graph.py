@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 
 from detect import rules
-from faultbook import inspector, runs
+from faultbook import inspector, metrics, runs
 
 from . import journal, library
 from .labels import uid
@@ -319,6 +319,7 @@ class Graph:
                 "exit_code": run.exit_code,
                 "incomplete": run.incomplete,
                 "events": len(evidence),
+                **metrics.summary(evidence),
                 "started": evidence[0]["time"],
                 "ended": evidence[-1]["time"],
                 "warnings": sum(e["level"] == "warning" for e in evidence),
