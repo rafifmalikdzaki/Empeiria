@@ -4,6 +4,8 @@
 
 ## Preview and check
 
+Choose **Live preview** to open the generated project. The seven views share the selected event. Try [event 4 in the waterfall](https://rafifmalikdzaki.github.io/Empeiria/#preview-waterfall-4), the [usage dashboard](https://rafifmalikdzaki.github.io/Empeiria/#preview-usage-4) or [citation practice](https://rafifmalikdzaki.github.io/Empeiria/#preview-sandbox-7). The browser teacher answers from the example with local rules. Questions stay in the tab. **Desktop screenshots** opens a separate gallery of native views.
+
 From the repository root, start a local server and open [the preview](http://127.0.0.1:5300/).
 
 ```sh
@@ -18,7 +20,7 @@ cd desktop
 npm test -- product.spec.ts
 ```
 
-The Python test checks all eight example events against the built-in fixture and runs the sample wrapper commands in a temporary home. The browser suite exercises keyboard controls, mobile navigation, the evidence viewer, the practice question, copying commands, screenshot enlargement, study labels and narrow viewports.
+The Python test checks all eight events, timings and usage reports against the built-in fixture and runs the sample wrapper commands in a temporary home. Browser tests verify keyboard controls, mobile navigation, the evidence viewer, waterfall scale, usage filters, local guide, citation exercise, copying commands, all eight native images, study labels and narrow viewports.
 
 ## Publishing boundary
 

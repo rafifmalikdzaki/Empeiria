@@ -4,7 +4,7 @@ Empeiria keeps a local record of what a coding agent did, including problems abs
 
 **Faultbook** is the first module. Record a process without changing the agent’s configuration, import an existing session, or open the timeline in the Tauri desktop app. The recorder and analysis commands use Python 3.9+ and the standard library on Linux. No account or API key is required.
 
-**[Explore the interactive walkthrough](https://rafifmalikdzaki.github.io/Empeiria/)** · [Follow the failed import](https://rafifmalikdzaki.github.io/Empeiria/#event-4) · [Open a project](docs/projects.md)
+**[Try the interactive walkthrough](https://rafifmalikdzaki.github.io/Empeiria/)** · [Execution waterfall](https://rafifmalikdzaki.github.io/Empeiria/#preview-waterfall-4) · [Usage dashboard](https://rafifmalikdzaki.github.io/Empeiria/#preview-usage-4) · [Project guide](docs/projects.md)
 
 ![Empeiria project overview with a cited summary, knowledge graph, diagnostics and process outcomes](site/overview.png)
 
@@ -18,10 +18,12 @@ The screenshot uses the built-in example. All real recordings, reviewer labels, 
 
 ## Follow a project
 
-Run `empeiria --projects` or choose **Projects** in the app. The first wrapped run in a Git checkout creates a local project. **New project** creates one manually. Use **Manage sessions** to bring in old recordings without rewriting their events.
+Run `empeiria --projects` or choose **Projects** in the app. Select **Explore example** to inspect an inventory import without saving sample data. The first wrapped run in a Git checkout creates a local project. **New project** creates one manually. Use **Manage sessions** to bring in old recordings without rewriting their events.
 
 - **Overview** connects a written summary to the source events. **Study** compares recurring diagnostics, checks and final answers. Save a snapshot to measure later changes.
-- **Knowledge graph** links sessions, checks, files, faults and shared explanations. **Trajectories** lets you inspect events in order. **Sections** collects related evidence and accepts [reviewed A2UI views](docs/a2ui/README.md).
+- **Knowledge graph** links sessions, checks, files, faults and shared explanations. **Sections** collects related evidence and accepts [reviewed A2UI views](docs/a2ui/README.md).
+- **Trajectories → Waterfall** shows recorded durations and timestamps. Select a bar or point to read the event, explore its neighbors or ask about it.
+- **Usage** compares input, output, cache reuse and recorded USD costs by worker, session and date. **Show usage events** opens the underlying reports. [How the counts work](docs/projects.md#read-timing-and-usage)
 - **Ask teacher** explains an observation and proposes a practice question. The guide and optional local model both work offline. Only explicitly shared explanations are observable.
 
 [Project guide](docs/projects.md) · [Local search, cost and performance measurements](docs/performance.md)

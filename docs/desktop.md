@@ -6,7 +6,9 @@ This Linux app reads the same private ledger as the command line. It uses Tauri 
 
 Launch `empeiria --projects`, choose **Open Projects** in a supported desktop menu or open **Projects** in the app. Wrap a command inside a checkout to create its project automatically. Use **New project** for a named workspace. The list refreshes while visible. **Ctrl+K** switches projects and **Ctrl+F** searches within one project. Click a citation to open the event, then **Back to project** to return.
 
-Read the [project guide](projects.md) for automatic and manual membership, study snapshots, the knowledge graph, data limits and the optional local teacher. A direct project launch loads the project directory and an outline for the active project.
+Choose **Explore example** in the sidebar or **Try the example project** in an empty workspace. In **Usage**, choose **Show usage events** and expand event 4. Switch the filter to **All events** to compare the failed import with the later check at event 6. **Exit example** returns to your own projects. The example uses the built-in guide and an in-memory index. It cannot save snapshots, create sections, move sessions or call a model.
+
+Read the [project guide](projects.md) for automatic and manual membership, study snapshots, the knowledge graph, [timing and usage](projects.md#read-timing-and-usage) and the optional local teacher. A direct project launch loads the project directory and an outline for the active project.
 
 ## Start with a recording
 
@@ -16,6 +18,8 @@ Read the [project guide](projects.md) for automatic and manual membership, study
 4. Choose **Local workspace** to change your review alias. **Reviews** can draw a shared blind sample. **Fault ledger** opens evidence, the weekly report and group suggestions. **Practice** uses separate verified exercises. **Studies** displays local collection status. **Harness** requires explicit confirmation for each isolated test.
 
 An example always has an **Example** marker. The header of an actual recording gives its agent label and run ID. The browser development preview uses disposable examples, even if your computer has existing recordings.
+
+In a recording, switch between **List** and **Waterfall**. Expand a row, then choose **Inspect event** to read its source. A timestamp alone appears as a dot. The interval between adjacent lines cannot tell us how long a tool ran.
 
 ## Start with the sandbox
 

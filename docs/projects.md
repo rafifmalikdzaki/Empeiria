@@ -32,15 +32,33 @@ Older recordings and imports without a usable project identity appear in **Unass
 
 | View | What to look for |
 | --- | --- |
-| **Overview** | Follow a numbered citation in the written summary. Separate the worker's answer, actual process exit and individual check results. A warning count can include many repetitions from one session. |
+| **Overview** | Follow a numbered citation in the written summary. Select a day in the 16-week activity grid to see those sessions, or a recently edited file to explore it in the graph. A warning count can include many repetitions from one session. |
 | **Study** | Compare occurrences against affected sessions. An unmatched diagnostic has no exact wording match in the corresponding observed final answer. The worker may have paraphrased it. Missing answers stay out of that denominator. |
 | **Knowledge graph** | Search for a file, check, diagnostic, worker or decision. Select a node, follow a labeled connection and open its source events. The edges describe observations. They cannot establish cause. |
-| **Trajectories** | Pick a session, filter or search its ordered events, then open the original timeline for full context. Private reasoning is excluded. Explicit explanations and decisions are worker statements. |
+| **Trajectories** | Pick a session, filter or search its ordered events, then switch to **Waterfall** to see their timing. Private reasoning is excluded. Explicit explanations and decisions are worker statements. |
+| **Usage** | Compare tokens, cache reuse and recorded costs. Select a bar to focus on one session. Choose **Show usage events** to see only the reports, or **Full waterfall** for context. |
 | **Sections** | The app creates collections for the kinds of evidence it finds. Add a note, a live collection and up to 50 pins, or preview a reviewed [A2UI section](a2ui/README.md). Sections stay local to their project. |
 
 **Save snapshot** records counts and a fingerprint of the reviewed evidence. After another capture, use the comparison to see changes since a chosen snapshot. A changed source prompts a fresh review before saving. The separate **Studies** area shows the [controlled evaluations](studies.md). A project snapshot alone cannot establish that a harness edit helped.
 
 ![A session connected to its evidence in the desktop graph](../site/graph.png)
+
+## Read timing and usage
+
+Open **Explore example** and follow [the failed import](https://rafifmalikdzaki.github.io/Empeiria/#preview-waterfall-4). Event 4 records a 980 ms operation that returned seven rows. Event 6 records a 740 ms check that verified eight rows. The intervening edit gives a place to start investigating. Replay would be needed to show what fixed the mismatch.
+
+The waterfall uses the full session's time range even when filtering. A bar needs a recorded start and end, or a positive `data.duration_ms` on a timed check or tool result. A dot marks a recorded timestamp. Events without timing remain in order with no mark. In particular, importing an undated event does not give it an execution time. Overlapping bars can represent concurrent work.
+
+![Execution waterfall with the failed import expanded](../site/waterfall.png)
+
+The activity calendar and usage periods end on the latest recorded session day in UTC. **All dates** also includes sessions without a date. Select **Tokens** or **Cost** to change the bar chart. Missing amounts stay unknown. Partial sums include only the available figures. The app makes no pricing requests.
+
+- Structured reports can supply `data.usage` with `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` and `cost_usd`. The optional `cost_source` distinguishes `reported` and `estimated`. An absent source stays unspecified. No amount is inferred from the worker's prose.
+- Input includes cached tokens. Reuse divides the sum of cache reads by the sum of input tokens for sessions with comparable counts. The [example dashboard](https://rafifmalikdzaki.github.io/Empeiria/#preview-usage-4) shows 800 of 2,000 tokens reused, or 40%. Its $0.006 estimate is illustrative.
+- A session counter marked `data.usage_scope = "total"` takes precedence for each field it supplies, including zero. Other fields use the observed reports. [ATIF 1.8](https://atif.harborframework.com/spec/v1.8) prompt, completion and cached counts map to the same fields. [ATIF 2.0](https://atif.harborframework.com/spec/v2.0) stream updates for the same response or action replace earlier counter values. Copied steps are excluded, along with final totals that could include them.
+- **Local teacher** covers the current conversation separately. Reusing a reply does not add another model call. Worker totals never include the teacher's tokens.
+
+![Worker usage showing token totals, cache reuse and recording details](../site/usage.png)
 
 ## Ask the teacher
 
