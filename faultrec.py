@@ -13,6 +13,7 @@ import re
 import sys
 import zlib
 
+from faultbook import project_id
 from faultbook.capture import run
 from faultbook.inputs import bounded_read, parse
 from faultbook.store import append, event, write
@@ -48,7 +49,8 @@ def tool_status(name, result):
     return "unknown"
 
 
-def hook(agent, raw):
+def hook(agent, raw, project=None):
+    tag = project_id.tag(project)
     name = raw.get("hook_event_name", "")
     run_id = raw.get("session_id") or raw.get("conversation_id")
     if not run_id:
@@ -59,9 +61,9 @@ def hook(agent, raw):
 
         status = tool_status(name, result)
         fields, changed = hook_fields(raw, status)
-        write(agent, run_id, "tool_result", status, "hook", **fields)
+        write(agent, run_id, "tool_result", status, "hook", **fields, **tag)
         if changed:
-            write(agent, run_id, "file_change", "unknown", "hook", paths=changed)
+            write(agent, run_id, "file_change", "unknown", "hook", paths=changed, **tag)
     elif name in TURN:
         message = raw.get("last_assistant_message")
         fields = {"native": raw}
@@ -70,11 +72,11 @@ def hook(agent, raw):
                 text=message,
                 role="assistant" if "subagent" in name.lower() else "final",
             )
-        write(agent, run_id, "message", "unknown", "hook", **fields)
+        write(agent, run_id, "message", "unknown", "hook", **fields, **tag)
     elif name in END:
-        write(agent, run_id, "run_end", "unknown", "hook", native=raw)
+        write(agent, run_id, "run_end", "unknown", "hook", native=raw, **tag)
     else:
-        write(agent, run_id, "output", "unknown", "hook", native=raw)
+        write(agent, run_id, "output", "unknown", "hook", native=raw, **tag)
 
 
 def main():
@@ -84,6 +86,9 @@ def main():
     commands = parser.add_subparsers(dest="mode", required=True)
     for mode in ("run", "hook"):
         commands.add_parser(mode).add_argument("--agent", required=True)
+        commands.choices[mode].add_argument(
+            "--project", help="group under a local project name"
+        )
     commands.choices["run"].add_argument("command", nargs=argparse.REMAINDER)
     commands.add_parser("event")
     commands.add_parser("import-atif", help="import local ATIF sessions").add_argument(
@@ -105,7 +110,7 @@ def main():
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
         if not command:
             parser.error("run needs a command after --")
-        return run(args.agent, command)
+        return run(args.agent, command, args.project)
     try:
         if args.mode == "timeline":
             from faultbook.timeline import timeline
@@ -118,7 +123,7 @@ def main():
             return 0
         raw = parse(bounded_read(sys.stdin.buffer))
         if args.mode == "hook":
-            hook(args.agent, raw)
+            hook(args.agent, raw, args.project)
         else:
             data = raw.get("data", {})
             if not isinstance(data, dict):

@@ -4,6 +4,7 @@ import json
 import uuid
 from datetime import datetime, timezone
 
+from . import project_id
 from .atif import CURRENT, NAMESPACE
 from .redact import clean, text
 from .runs import describe
@@ -116,6 +117,8 @@ def render(run):
     }
     if run.exit_code is not None:
         origin["process_exit"] = run.exit_code
+    if run.rows:
+        origin.update(project_id.tag(run.rows[0]["data"].get("project")))
     trajectory = {
         "agent": {"name": run.agent},
         "step_count": count,

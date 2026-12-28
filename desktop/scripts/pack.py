@@ -14,6 +14,7 @@ FILES = {
         "sample",
         "inputs",
         "inspector",
+        "project_id",
         "redact",
         "runs",
         "store",

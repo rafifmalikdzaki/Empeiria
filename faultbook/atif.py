@@ -13,7 +13,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import store
+from . import project_id, store
 from .inputs import document, parse
 from .redact import clean, redact_slices
 
@@ -140,6 +140,10 @@ class _Run:
             "parent_steps_excluded",
             "first_step_id",
         )
+        extensions = self.header.get("extensions")
+        origin = extensions.get(NAMESPACE) if isinstance(extensions, dict) else None
+        if isinstance(origin, dict):
+            info.update(project_id.tag(origin.get("project")))
         yield self.row(self.start, "run_start", **info)
         for source, record in self.records:
             if self.version == LEGACY:

@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 
-from . import store
+from . import project_id, store
 from .redact import MASK
 
 CHUNK = 32 * 1024
@@ -147,8 +147,9 @@ class _Lines:
 
 
 class _Trace:
-    def __init__(self, agent, command):
+    def __init__(self, agent, command, project=None):
         self.agent = agent
+        self.project = project
         self.command = command
         self.run_id = uuid.uuid4().hex
         self.start = time.time()
@@ -195,7 +196,12 @@ class _Trace:
             self.failed_writes += 1
 
     def _record(self):
-        self._emit("run_start", self.start, command=self.command, **_snapshot())
+        info = _snapshot()
+        if self.project is not None:
+            info.update(project_id.tag(self.project))
+        elif info["changes"] is not None:
+            info.update(project_id.checkout(_git("rev-parse", "--show-toplevel")))
+        self._emit("run_start", self.start, command=self.command, **info)
         lines = {stream: _Lines() for stream in self.dropped}
         while not self.finished.is_set() or not self.blocks.empty():
             try:
@@ -280,8 +286,8 @@ def _wait(child):
             signal.signal(sig, handler)
 
 
-def run(agent, command):
-    trace = _Trace(agent, command)
+def run(agent, command, project=None):
+    trace = _Trace(agent, command, project)
     trace.writer.start()
     try:
         child = subprocess.Popen(
