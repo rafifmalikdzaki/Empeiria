@@ -109,6 +109,9 @@ class ProjectGraph(PrivateHome):
         self.assertEqual(topic["comparable"], 3)
         self.assertEqual(view["study"]["checks"][0]["recovered"], 1)
         self.assertIn("Slow scan", " ".join(p["text"] for p in view["summary"]))
+        repeated = next(p for p in view["summary"] if "Slow scan" in p["text"])
+        clean = next(s for s in view["runs"] if s["exit_code"] == 0)
+        self.assertIn(clean["end"], repeated["refs"])
         self.assertFalse((self.home / "review").exists())
 
     def test_graph_and_written_summary_resolve_to_actual_events(self):
@@ -185,6 +188,23 @@ class ProjectGraph(PrivateHome):
             self.assertIn(phrase, prose)
         reported = next(p for p in view["summary"] if "Ready to ship" in p["text"])
         self.assertIn(view["runs"][0]["answer"], reported["refs"])
+
+    def test_summary_identifies_recorded_results_without_reading_worker_prose_as_metadata(
+        self,
+    ):
+        self.send("run_start", project="Inventory")
+        self.send("message", role="user", text="Has this exited?")
+        self.send("message", role="final", text="The process exited.")
+        self.send("check", "ok", name="total")
+        parts = self.project()["summary"]
+        self.assertEqual(
+            [p["kind"] for p in parts], ["request", "answer", "outcome", "checks"]
+        )
+        self.assertTrue(parts[0]["text"].endswith("?”"))
+        self.assertTrue(parts[1]["text"].endswith(".”"))
+        self.assertIn("no recorded process exit", parts[2]["text"])
+        self.assertIn("1 check passed", parts[3]["text"])
+        self.assertNotIn("1 recorded check, 0 failed", parts[3]["text"])
 
     def test_empty_and_damaged_runs_do_not_turn_into_success(self):
         dispatch({"op": "project_create", "name": "Inventory"})

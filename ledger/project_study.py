@@ -13,6 +13,27 @@ def _count(value, noun):
     return f"{value} {noun}" + ("" if value == 1 else "s")
 
 
+def _quote(text):
+    excerpt = short(text, 144)
+    stop = "" if excerpt.endswith((".", "?", "!", "…", "。", "？", "！")) else "."
+    return f"“{excerpt}”{stop}"
+
+
+def _checks(stats):
+    failures = stats["failed_checks"]
+    uncertain = stats["unknown_checks"]
+    if not (failures or uncertain):
+        return f"{_count(stats['checks'], 'check')} passed."
+    parts = []
+    if passed := stats["checks"] - failures - uncertain:
+        parts.append(f"{_count(passed, 'check')} passed")
+    if failures:
+        parts.append(f"{_count(failures, 'check')} failed")
+    if uncertain:
+        parts.append(f"{_count(uncertain, 'check')} returned no verifiable result")
+    return (", ".join(parts[:-1]) + " and " if len(parts) > 1 else "") + parts[-1] + "."
+
+
 def _summary(view, nodes):
     stats = view["stats"]
     sessions = view["runs"]
@@ -27,7 +48,8 @@ def _summary(view, nodes):
     )
     if task:
         yield {
-            "text": f"The latest request was “{short(task['summary'], 144)}”.",
+            "kind": "request",
+            "text": f"The latest request was {_quote(task['summary'])}",
             "refs": [task["id"]],
         }
     files = [n for n in nodes.values() if n["kind"] == "file"]
@@ -36,13 +58,15 @@ def _summary(view, nodes):
         if len(files) > 2:
             names += f", plus {_count(len(files) - 2, 'other file')}"
         yield {
+            "kind": "files",
             "text": f"Recorded edits touched {names}.",
             "refs": [r for n in files for r in n["refs"]],
         }
     if last["answer"]:
         answer = evidence[last["answer"]]
         yield {
-            "text": f"The worker’s latest answer was “{short(answer['summary'], 144)}”.",
+            "kind": "answer",
+            "text": f"The worker’s latest answer was {_quote(answer['summary'])}",
             "refs": [last["answer"]],
         }
 
@@ -55,11 +79,12 @@ def _summary(view, nodes):
         intro = f"The only recorded session {result}."
     else:
         intro = f"Of {len(sessions)} sessions, {stats['passed']} exited cleanly, {stats['failed']} failed and {stats['unknown']} have no verified exit. The latest session {result}."
-    yield {"text": intro, "refs": [s["end"] for s in sessions]}
+    yield {"kind": "outcome", "text": intro, "refs": [s["end"] for s in sessions]}
 
     if study["topics"]:
         top = study["topics"][0]
         topic = nodes[top["node"]]
+        refs = list(topic["refs"])
         count = top["occurrences"]
         times = "once" if count == 1 else f"{count} times"
         where = f"in {_count(top['runs'], 'session')}"
@@ -67,29 +92,38 @@ def _summary(view, nodes):
         if top["runs"] == 1 and count > 1:
             line = f"“{topic['label']}” appeared {times}, all in the same session."
         elif top["runs"] > 1 and stats["passed"]:
-            passed = {s["id"] for s in sessions if s["outcome"] == "passed"}
-            if any(
-                e["run"] in passed and e["id"] in topic["refs"]
-                for e in view["evidence"]
-            ):
+            affected = {evidence[ref]["run"] for ref in refs}
+            example = next(
+                (
+                    s
+                    for s in sessions
+                    if s["outcome"] == "passed" and s["id"] in affected
+                ),
+                None,
+            )
+            if example:
                 line += " It also occurred during a run that exited with code 0."
-        yield {"text": line, "refs": topic["refs"], "node": topic["id"]}
+                refs.append(example["end"])
+        yield {"kind": "diagnostic", "text": line, "refs": refs, "node": topic["id"]}
 
     check = next((c for c in study["checks"] if c["recovered"]), None)
     if check:
         node = nodes[check["node"]]
         yield {
+            "kind": "checks",
             "text": f"“{node['label']}” failed and later passed in the same session. The order alone cannot establish what fixed it.",
             "refs": [v for pair in check["pairs"] for v in pair],
             "node": node["id"],
         }
     elif stats["checks"]:
         yield {
-            "text": f"Of {_count(stats['checks'], 'recorded check')}, {stats['failed_checks']} failed and {stats['unknown_checks']} have an unknown result.",
+            "kind": "checks",
+            "text": _checks(stats),
             "refs": [ref for c in study["checks"] for ref in nodes[c["node"]]["refs"]],
         }
     elif stats["files"]:
         yield {
+            "kind": "checks",
             "text": "The traces contain no check results for these edits. Verification is unknown.",
             "refs": [
                 r for n in nodes.values() if n["kind"] == "file" for r in n["refs"]
@@ -104,6 +138,7 @@ def _summary(view, nodes):
             + " no exact wording match in the corresponding final answer. The worker may have paraphrased."
         )
         yield {
+            "kind": "disclosure",
             "text": line,
             "refs": list(
                 dict.fromkeys(r for t in missing for r in t["unmatched"] + t["answers"])
@@ -111,6 +146,7 @@ def _summary(view, nodes):
         }
     if stats["incomplete"]:
         yield {
+            "kind": "gaps",
             "text": f"Recording gaps affect {_count(stats['incomplete'], 'session')}. The trace may omit actions.",
             "refs": [s["end"] for s in sessions if s["incomplete"]],
         }
