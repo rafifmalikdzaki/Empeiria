@@ -141,7 +141,10 @@
    <div class="reading">
     <div class="section-intro">
      <h2 id="app-title" class="ts-title">A record for each project.</h2>
-     <p>Read a summary with source links. Follow the graph from a warning to a file, or ask the teacher which check to run next.</p>
+     <div>
+      <p>Read a summary with source links. Follow the graph from a warning to a file, or ask the teacher which check to run next.</p>
+      <a class="under" href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/projects.md">Read the project guide</a>
+     </div>
     </div>
     <div role="group" class="views" aria-label="Desktop screenshots">
      <button aria-pressed="true" data-screen="overview" data-alt="Project overview showing the inventory summary, diagnostics and recent runs" data-caption="The summary links each observation to its recorded source.">Overview</button>
@@ -207,7 +210,11 @@
    </div>
    <div class="questions">
     <details open><summary>Where do recordings go?</summary><p>By default, Empeiria stores recordings and the search index in <code>~/.fault-ledger</code>. Redaction is best effort. Treat these files as private and inspect any export before sharing it.</p></details>
-    <details><summary>Does asking a question cost money?</summary><p>The project teacher uses local search and an optional model on your computer. Neither makes paid API calls. Your coding agent may have its own fees. A separate hosted option is limited to the built-in example.</p></details>
+    <details><summary>Does asking a question cost money?</summary>
+     <p>The project teacher uses a local search index and an optional model on your computer. Neither makes paid API calls. Your coding agent may have its own fees. A separate hosted option is limited to the built-in example.</p>
+     <p>For five generated questions, selecting relevant excerpts reduced the local model’s total input from 2,560 to 1,518 tokens. Actual usage depends on the model and question.</p>
+     <a class="under" href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/performance.md">See how we measured usage</a>
+    </details>
     <details><summary>Can I see an agent’s reasoning?</summary><p>You can inspect shared explanations and decisions in the recording. Private reasoning and work outside the recorder’s view stay unknown.</p></details>
     <details><summary>Can an agent make a project view?</summary><p>Yes. Review an A2UI layout before saving it. The desktop supplies the project data and renders a small set of approved components. It won’t run agent-written scripts.</p><a class="under" href="https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/a2ui/README.md">View the catalog</a></details>
    </div>

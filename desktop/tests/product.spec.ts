@@ -160,3 +160,20 @@ test("keeps the selected event and its evidence together on short screens", asyn
   }
   expect(errors).toEqual([])
 })
+
+test("points to the project guide and scopes local token measurements to the sample", async ({
+  page,
+}) => {
+  await visit(page)
+  const docs = "https://github.com/rafifmalikdzaki/Empeiria/blob/main/docs/"
+  await expect(page.getByRole("link", { name: "Read the project guide" })).toHaveAttribute(
+    "href",
+    docs + "projects.md",
+  )
+  await page.getByText("Does asking a question cost money?").click()
+  const answer = page.locator("details").filter({ hasText: "Does asking a question cost money?" })
+  await expect(answer).toContainText("five generated questions")
+  await expect(answer).toContainText("2,560")
+  await expect(answer).toContainText("1,518")
+  await expect(answer.getByRole("link")).toHaveAttribute("href", docs + "performance.md")
+})
