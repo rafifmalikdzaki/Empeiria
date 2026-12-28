@@ -465,6 +465,8 @@ h3 {
   grid-area: events;
   min-width: 0;
   padding: 10px;
+  max-height: max(13rem, 100svh - 2rem);
+  overflow-y: auto;
 }
 [data-level="info"] {
   --event: #72847d;
@@ -1179,6 +1181,7 @@ footer nav {
   }
   .events {
     order: 2;
+    max-height: max(7.5rem, 100svh - 20rem);
   }
   #record pre {
     min-height: 0;

@@ -134,3 +134,29 @@ test("keeps the walkthrough in the first phone screen", async ({ page }) => {
     })
   }
 })
+
+test("keeps the selected event and its evidence together on short screens", async ({ page }) => {
+  const errors = await visit(page)
+  for (const [width, height] of [
+    [360, 660],
+    [320, 560],
+    [740, 375],
+    [1000, 450],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.locator("#event-1").click()
+    for (const [key, index] of [
+      ["End", 8],
+      ["ArrowUp", 7],
+      ["Home", 1],
+      ["ArrowDown", 2],
+    ] as const) {
+      await page.keyboard.press(key)
+      const row = page.locator("#event-" + index)
+      await expect(row).toBeFocused()
+      await expect(row).toBeInViewport({ ratio: 0.98, timeout: 1000 })
+      await expect(page.locator("#excerpt")).toBeInViewport({ ratio: 0.98, timeout: 1000 })
+    }
+  }
+  expect(errors).toEqual([])
+})
