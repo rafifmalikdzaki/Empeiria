@@ -1,0 +1,316 @@
+{
+  "description": "Local synthetic project read and teacher measurements. Durations in milliseconds, sizes in bytes.",
+  "baseline": "14564642179933e6d2a18200ee86d1b77d263792",
+  "indexed": "aee23111663db632c39b2321bae760200baa0e05",
+  "questions": [
+    "Explain the index warning",
+    "What did the worker leave out?",
+    "Did the checks pass?",
+    "What about the violet canary?",
+    "Was the process exit recorded?"
+  ],
+  "reads": {
+    "48": {
+      "before": {
+        "sessions": 48,
+        "events": 3072,
+        "repeats": 5,
+        "list_ms": 199.2,
+        "first_open_ms": 1374.5,
+        "reopen_ms": [
+          1330.9,
+          1273.3,
+          1271.9,
+          1293.5,
+          1283.1
+        ],
+        "median_reopen_ms": 1283.1,
+        "ask_ms": [
+          987.6,
+          881.1,
+          907.9,
+          913.1,
+          898.4
+        ],
+        "median_ask_ms": 907.9,
+        "one_change_ms": 1383.8,
+        "detail_bytes": 1420765,
+        "outline_bytes": 1420765,
+        "index_bytes": 0,
+        "outline_ms": [
+          1259.3,
+          1307.9,
+          1270.9,
+          1314.9,
+          1322.0
+        ],
+        "median_outline_ms": 1307.9,
+        "indexed_lookup_ms": [],
+        "changed_outline_ms": [
+          1238.5,
+          1243.8,
+          1294.7,
+          1241.9,
+          1257.8
+        ],
+        "median_changed_outline_ms": 1243.8,
+        "teacher_content_bytes": 5330,
+        "per_question_content_bytes": [
+          1209,
+          1020,
+          926,
+          1351,
+          824
+        ],
+        "question_input_bytes": [
+          1149,
+          960,
+          866,
+          1291,
+          764
+        ],
+        "canary_cited": false
+      },
+      "after": {
+        "sessions": 48,
+        "events": 3072,
+        "repeats": 5,
+        "list_ms": 114.3,
+        "first_open_ms": 580.9,
+        "reopen_ms": [
+          243.1,
+          233.9,
+          242.9,
+          238.8,
+          253.9
+        ],
+        "median_reopen_ms": 242.9,
+        "ask_ms": [
+          163.8,
+          179.2,
+          171.2,
+          172.4,
+          167.0
+        ],
+        "median_ask_ms": 171.2,
+        "one_change_ms": 256.5,
+        "detail_bytes": 1477441,
+        "outline_bytes": 334094,
+        "index_bytes": 2748416,
+        "outline_ms": [
+          179.6,
+          185.4,
+          182.2,
+          186.3,
+          179.4
+        ],
+        "median_outline_ms": 182.2,
+        "indexed_lookup_ms": [
+          148.3,
+          146.2,
+          156.1,
+          161.5,
+          195.6
+        ],
+        "changed_outline_ms": [
+          206.3,
+          278.0,
+          206.9,
+          203.8,
+          210.5
+        ],
+        "median_changed_outline_ms": 206.9,
+        "teacher_content_bytes": 1993,
+        "per_question_content_bytes": [
+          376,
+          595,
+          398,
+          332,
+          292
+        ],
+        "question_input_bytes": [
+          316,
+          535,
+          338,
+          272,
+          232
+        ],
+        "canary_cited": true
+      }
+    },
+    "128": {
+      "before": {
+        "sessions": 128,
+        "events": 12288,
+        "repeats": 5,
+        "list_ms": 287.6,
+        "first_open_ms": 4766.6,
+        "reopen_ms": [
+          4426.6,
+          4437.8,
+          4336.8,
+          4419.2,
+          4549.7
+        ],
+        "median_reopen_ms": 4426.6,
+        "ask_ms": [
+          2899.5,
+          2990.9,
+          2974.5,
+          2967.0,
+          2932.8
+        ],
+        "median_ask_ms": 2967.0,
+        "one_change_ms": 4382.6,
+        "detail_bytes": 5478470,
+        "outline_bytes": 5478470,
+        "index_bytes": 0,
+        "outline_ms": [
+          4569.6,
+          4313.9,
+          4446.0,
+          4540.1,
+          4440.5
+        ],
+        "median_outline_ms": 4446.0,
+        "indexed_lookup_ms": [],
+        "changed_outline_ms": [
+          4427.2,
+          4413.2,
+          4446.3,
+          4441.7,
+          4439.7
+        ],
+        "median_changed_outline_ms": 4439.7,
+        "teacher_content_bytes": 5342,
+        "per_question_content_bytes": [
+          1211,
+          1022,
+          928,
+          1356,
+          825
+        ],
+        "question_input_bytes": [
+          1151,
+          962,
+          868,
+          1296,
+          765
+        ],
+        "canary_cited": false
+      },
+      "after": {
+        "sessions": 128,
+        "events": 12288,
+        "repeats": 5,
+        "list_ms": 123.7,
+        "first_open_ms": 1618.1,
+        "reopen_ms": [
+          456.3,
+          437.0,
+          490.8,
+          464.5,
+          438.8
+        ],
+        "median_reopen_ms": 456.3,
+        "ask_ms": [
+          188.5,
+          186.7,
+          194.0,
+          190.1,
+          189.4
+        ],
+        "median_ask_ms": 189.4,
+        "one_change_ms": 534.4,
+        "detail_bytes": 5703026,
+        "outline_bytes": 887399,
+        "index_bytes": 10682368,
+        "outline_ms": [
+          228.5,
+          216.4,
+          222.4,
+          222.6,
+          226.1
+        ],
+        "median_outline_ms": 222.6,
+        "indexed_lookup_ms": [
+          173.3,
+          197.4,
+          173.5,
+          160.3,
+          163.5
+        ],
+        "changed_outline_ms": [
+          319.6,
+          305.9,
+          314.5,
+          319.1,
+          305.5
+        ],
+        "median_changed_outline_ms": 314.5,
+        "teacher_content_bytes": 2000,
+        "per_question_content_bytes": [
+          378,
+          597,
+          400,
+          332,
+          293
+        ],
+        "question_input_bytes": [
+          318,
+          537,
+          340,
+          272,
+          233
+        ],
+        "canary_cited": true
+      }
+    }
+  },
+  "local_runtime_48": {
+    "before": [
+      {
+        "prompt_tokens": 507,
+        "completion_tokens": 71
+      },
+      {
+        "prompt_tokens": 486,
+        "completion_tokens": 82
+      },
+      {
+        "prompt_tokens": 477,
+        "completion_tokens": 75
+      },
+      {
+        "prompt_tokens": 603,
+        "completion_tokens": 81
+      },
+      {
+        "prompt_tokens": 487,
+        "completion_tokens": 62
+      }
+    ],
+    "after": [
+      {
+        "prompt_tokens": 290,
+        "completion_tokens": 54
+      },
+      {
+        "prompt_tokens": 349,
+        "completion_tokens": 47
+      },
+      {
+        "prompt_tokens": 312,
+        "completion_tokens": 55
+      },
+      {
+        "prompt_tokens": 283,
+        "completion_tokens": 53
+      },
+      {
+        "prompt_tokens": 284,
+        "completion_tokens": 56
+      }
+    ]
+  }
+}

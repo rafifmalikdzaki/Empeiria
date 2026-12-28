@@ -2,6 +2,16 @@
 
 Start with the [capture example](../README.md#a-two-minute-check) or the [desktop app](desktop.md). All commands below assume the repository root and the same private `FAULT_LEDGER_HOME`. Replace uppercase IDs with values from your local records. For shell pipelines, make sure the recorder’s exit code is preserved.
 
+## Work across sessions
+
+Open [Projects](projects.md) to see a checkout's history. The wrapper uses the Git root or an explicit `--project` label. The project teacher answers from one project's events. The session composer below uses just the open run. Neither can reconstruct private reasoning.
+
+```sh
+python3 empeiria.py projects
+python3 empeiria.py project_search PROJECT_ID "row count"
+python3 empeiria.py project_ask PROJECT_ID "Which checks recovered?"
+```
+
 ## Inspect one session
 
 ```sh

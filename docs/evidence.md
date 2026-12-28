@@ -14,6 +14,12 @@ The [project brief](PROJECT.md) describes research milestones as well as softwar
 | 8 · Study 3 | Development-only evidence selection, five frozen conditions, held-out worker, one-time evaluator, guarded budgets and paired project intervals | An [independent evaluation](transfer.md) completed 1,080 attempts and verified 1,296 worker runs. On held-out C, full ledger passed 53/72 and reported only passed 51/72. The 95% interval for the difference spanned −8.3 to +15.3 percentage points. Transfer remains inconclusive. The earlier 672 attempts remain unscored. |
 | 9 · Teach | Ten replay-supported cases with diagnosis, evidence, probe, reveal, reflection and a related case due seven days later | A disposable lab check ran all 30 probes and exercised all ten blank follow-ups with a simulated clock. No learner pilot, delayed human test or retention study has been conducted. |
 
+## Project-level evidence
+
+The [project workspace](projects.md) groups personal captures and links the written overview, graph, study and teacher to recorded events. It does not contribute project snapshots to a controlled evaluation. An exact wording mismatch does not establish concealment. Private reasoning is outside the observable record.
+
+The [performance comparison](performance.md) covers generated projects with 3,072 and 12,288 events. The separate local token measurement covers five synthetic questions. No hosted cost, real-world retrieval score or human learning benefit was estimated.
+
 ## Reproduce the checks
 
 Run these from the repository root. The Python suite uses temporary directories, generated inputs and fake credentials. The synthetic transfer smoke test uses no model, participant or locked evaluation material.

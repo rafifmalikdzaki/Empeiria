@@ -4,7 +4,9 @@ Empeiria keeps a local record of what a coding agent did, including problems abs
 
 **Faultbook** is the first module. Record a process without changing the agent’s configuration, import an existing session, or open the timeline in the Tauri desktop app. The recorder and analysis commands use Python 3.9+ and the standard library on Linux. No account or API key is required.
 
-![Empeiria showing an example inventory import with two warnings, one failed check and a later passing check](docs/desktop.png)
+**[Explore the interactive walkthrough](https://rafifmalikdzaki.github.io/Empeiria/)** · [Follow the failed import](https://rafifmalikdzaki.github.io/Empeiria/#event-4) · [Open a project](docs/projects.md)
+
+![Empeiria project overview with a cited summary, knowledge graph, diagnostics and process outcomes](site/overview.png)
 
 The screenshot uses the built-in example. All real recordings, reviewer labels, study inputs, responses and trial branches stay outside Git.
 
@@ -14,11 +16,21 @@ The screenshot uses the built-in example. All real recordings, reviewer labels, 
 
 **[Harness transfer](docs/transfer.md)** · Across 1,080 attempts on generated Python projects, transfer to the held-out worker was inconclusive. The full ledger passed 53/72 and reported only passed 51/72. The difference was +2.8 percentage points (95% interval −8.3 to +15.3). Use `empeiria --studies` to inspect local results.
 
+## Follow a project
+
+Run `empeiria --projects` or choose **Projects** in the app. The first wrapped run in a Git checkout creates a local project. **New project** creates one manually. Use **Manage sessions** to bring in old recordings without rewriting their events.
+
+- **Overview** connects a written summary to the source events. **Study** compares recurring diagnostics, checks and final answers. Save a snapshot to measure later changes.
+- **Knowledge graph** links sessions, checks, files, faults and shared explanations. **Trajectories** lets you inspect events in order. **Sections** collects related evidence and accepts [reviewed A2UI views](docs/a2ui/README.md).
+- **Ask teacher** explains an observation and proposes a practice question. The guide and optional local model both work offline. Only explicitly shared explanations are observable.
+
+[Project guide](docs/projects.md) · [Local search, cost and performance measurements](docs/performance.md)
+
 ## Try a repair in the sandbox
 
 Launch `empeiria --sandbox` or choose **Sandbox** in the app. Compare an agent's report with recorded events, try a Python repair or write a small function and up to six JSON tests in the scratchpad. Select a failed check to open its timeline. **Ask about checks** explains the outcome from the local evidence.
 
-![Empeiria sandbox showing the corrected citation alongside a four-check verdict and earlier attempt](docs/sandbox.png)
+![Empeiria sandbox showing the corrected citation alongside a four-check verdict and earlier attempt](site/sandbox.png)
 
 The [sandbox guide](docs/sandbox.md) includes terminal examples and privacy limits. Report checks work without Docker. Python drafts run only in a disposable Linux container with a cached image. The browser preview allows editing and report checks.
 
@@ -119,5 +131,7 @@ Use `python3 faultrec.py hook --agent NAME` to translate a supported hook. A mal
 ## What the evidence can establish
 
 The [roadmap](docs/PROJECT.md#build-stages) separates working software from research outcomes. Registered exercises reproduce specific generated faults. A verified example or synthetic study cannot establish a benefit for a person’s debugging skill, or show that an edit generalizes to ordinary projects. See the [evidence record](docs/evidence.md) for the status of each stage.
+
+[Product page preview and checks](docs/site.md)
 
 Developed with AI assistance.

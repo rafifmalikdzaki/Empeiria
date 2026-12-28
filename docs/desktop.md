@@ -2,6 +2,12 @@
 
 This Linux app reads the same private ledger as the command line. It uses Tauri 2, React 19, TypeScript, Vite, Tailwind CSS, Radix controls and locally bundled fonts. The conversation panel adapts [Prompt Kit Chat UI](https://www.prompt-kit.com/chat-ui), including its [prompt input](https://www.prompt-kit.com/docs/prompt-input) and [message](https://www.prompt-kit.com/docs/message) components. Trace text renders as plain text. No scripts, remote images or Markdown from a trace run in the webview.
 
+## Start with a project
+
+Launch `empeiria --projects`, choose **Open Projects** in a supported desktop menu or open **Projects** in the app. Wrap a command inside a checkout to create its project automatically. Use **New project** for a named workspace. The list refreshes while visible. **Ctrl+K** switches projects and **Ctrl+F** searches within one project. Click a citation to open the event, then **Back to project** to return.
+
+Read the [project guide](projects.md) for automatic and manual membership, study snapshots, the knowledge graph, data limits and the optional local teacher. A direct project launch loads the project directory and an outline for the active project.
+
 ## Start with a recording
 
 1. Launch `empeiria`. An empty profile opens a read-only inventory import example. **Record a run → Record sample check** captures a fixed local check that deliberately fails. **Import ATIF** accepts uncompressed JSON or JSONL up to 8 MiB. Use the command line for compressed or larger supported inputs.
@@ -33,7 +39,7 @@ npm ci --no-audit --no-fund --ignore-scripts
 npm run tauri -- dev
 ```
 
-For a production build from that directory, use the release script. It needs cached npm and Cargo dependencies and GNU `ar`. It runs the Tauri build offline, [remaps Rust source paths](https://doc.rust-lang.org/rustc/command-line-arguments.html#--remap-path-prefix-remap-source-paths-in-output) and checks the executable and decompressed Debian members for local build paths. It also checks the **Open Sandbox** action, compares three installed notices with their originals and compares the packed binary with the standalone build after accounting for Tauri’s bundle marker. The script exits nonzero on a failed check. Do not distribute outputs from a failed build.
+For a production build from that directory, use the release script. It needs cached npm and Cargo dependencies and GNU `ar`. It runs the Tauri build offline, [remaps Rust source paths](https://doc.rust-lang.org/rustc/command-line-arguments.html#--remap-path-prefix-remap-source-paths-in-output) and checks the executable and decompressed Debian members for local build paths. It also checks the **Open Projects**, **Open Sandbox** and **Open Studies** actions, compares three installed notices with their originals and compares the packed binary with the standalone build after accounting for Tauri’s bundle marker. The script exits nonzero on a failed check. Do not distribute outputs from a failed build.
 
 ```sh
 python3 -B scripts/release.py
@@ -49,7 +55,9 @@ The executable and the extracted Debian payload were tested on the build host. A
 
 The production app starts a temporary, allowlisted Python archive in isolated mode and passes a single JSON request on stdin. No general shell, package installation, branch merge or arbitrary replay operation is exposed through the app. Editor text is data for the report checks. Python drafts run only inside the sandbox container. The local sample command is fixed. A trial takes a known group, version fingerprint and confirmation, then tests a fixed report check in a new private Git repository. Arbitrary agent launches and operator-supplied restart manifests stay on the command line.
 
-The app uses `~/.fault-ledger` by default. Set `FAULT_LEDGER_HOME` before launch to select another private root. It does not read a checkout’s `.env`. With the [optional provider configured](../adapters/README.md#optional-example-questions), only the built-in example offers an external mode. The **Send example to AI** option sends one question and the example, then switches back to local search. Never put private data in that field. Recheck any model answer against the evidence. No external service is needed for local search, reviews or practice.
+The app uses `~/.fault-ledger` by default. Set `FAULT_LEDGER_HOME` before launch to select another private root. It does not read a checkout’s `.env`. The [project teacher](projects.md#ask-the-teacher) uses the evidence guide or an explicitly enabled local runtime. It cannot use a hosted key. The CLI checks the local executable and weights. Only the operator CLI can change those paths.
+
+With the [optional provider configured](../adapters/README.md#optional-example-questions), only the built-in example offers an external mode. The **Send example to AI** option sends one question and the example, then switches back to local search. Never put private data in that field. Recheck any model answer against the evidence. No external service is needed for local search, reviews or practice.
 
 ## Verify a build
 
@@ -72,6 +80,6 @@ xvfb-run -a -s "-screen 0 1420x916x24" dbus-run-session -- \
   python3 -B desktop/scripts/smoke.py desktop/src-tauri/target/release/empeiria --trial
 ```
 
-This uses a fresh temporary home. Use `--start-in-sandbox` or `--start-in-studies` to test either direct launch. Add `--sandbox` to exercise report comparison and real Python checks with the local image. The optional `--sandbox-shot NEW.png` captures the generated report after the fix. The optional `--trial` test creates three fake report failures and tests the isolated branch flow. The optional `--lab` path copies an existing practice collection without learner answers and executes a Docker probe. The optional `--trace` switch expects the maintainer’s private 21-event smoke trace and checks the observed answer and warning counts. Neither fixture is distributed. Screenshots may contain private data.
+This uses a fresh temporary home. Use `--start-in-projects`, `--start-in-sandbox` or `--start-in-studies` to test a direct launch. The project test follows a graph item and a search hit back to the original event. Add `--sandbox` to exercise report comparison and real Python checks with the local image. The optional `--sandbox-shot NEW.png` captures the generated report after the fix. The optional `--trial` test creates three fake report failures and tests the isolated branch flow. The optional `--lab` path copies an existing practice collection without learner answers and executes a Docker probe. The optional `--trace` switch expects the maintainer’s private 21-event smoke trace and checks the observed answer and warning counts. Neither fixture is distributed. Screenshots may contain private data.
 
 The build collects runtime dependency licenses, including the [CodeMirror editor](https://github.com/codemirror/view), in `dist/THIRD_PARTY_LICENSES.md`. The vendored [Prompt Kit license](../desktop/src/components/prompt-kit/LICENSE) and [Public Sans font license](../desktop/src/fonts/OFL.txt) are included with the source. The Debian package installs all three notices under `/usr/share/doc/empeiria/`.
