@@ -48,7 +48,7 @@ FILES = {
         "sessions",
         "verifier",
     ],
-    "teach": ["alternatives", "exercises", "local", "projects"],
+    "teach": ["alternatives", "exercises", "local", "projects", "transport"],
     "adapters": ["notes", "provider", "streams"],
 }
 

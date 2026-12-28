@@ -5,13 +5,7 @@ import re
 from contextlib import contextmanager
 from pathlib import Path
 
-from adapters import provider
-from detect import reviewer, rules, scoring
-from diagnose import replay
-from ledger import batches, journal, labels, library
-from teach import exercises
-
-from . import atif, inspector, runs, store
+from . import store
 from .inputs import parse
 from .redact import clean
 
@@ -38,6 +32,8 @@ def scope(name):
 
 
 def _import(raw):
+    from . import atif
+
     if not isinstance(raw, str) or len(raw.encode()) > 8 * 1024 * 1024:
         raise ValueError("use the CLI for large imports")
     batches = [list(run.rows()) for run in atif._read(raw.encode())]
@@ -139,6 +135,11 @@ def _comparison():
 
 
 def _session(action, req, run):
+    from detect import reviewer, rules
+    from ledger import journal, labels, library
+
+    from . import inspector, runs
+
     if action == "inspect":
         view = inspector.inspect(run)
         if req.get("scope") == "sandbox":
@@ -152,6 +153,8 @@ def _session(action, req, run):
         if req.get("external"):
             if req.get("scope") != "example":
                 raise ValueError("remote access restricted to built-in example")
+            from adapters import provider
+
             question = req["question"]
             if not isinstance(question, str) or not 1 <= len(question) <= 1200:
                 raise ValueError("short question required")
@@ -233,7 +236,16 @@ def _dispatch(req, collection):
         from ledger.projects import dispatch
 
         return dispatch(req)
+    from ledger import labels
+
+    from . import runs
+
     if action == "list":
+        external = False
+        if collection == "example":
+            from adapters import provider
+
+            external = bool(provider.credential())
         return {
             "runs": runs.catalog()
             if collection != "example"
@@ -246,8 +258,13 @@ def _dispatch(req, collection):
                 }
             ],
             "categories": labels.CATEGORIES,
-            "external": bool(provider.credential()) and collection == "example",
+            "external": external,
         }
+    from detect import scoring
+    from diagnose import replay
+    from ledger import batches, journal, library
+    from teach import exercises
+
     if action == "sample_capture":
         if collection != "personal" or req.keys() - {"op", "scope"}:
             raise ValueError("the sample is a fixed command in the local workspace")
@@ -267,6 +284,8 @@ def _dispatch(req, collection):
         "record",
         "detect",
     ):
+        from . import inspector
+
         run = (
             inspector.example()
             if collection == "example"

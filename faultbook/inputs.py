@@ -1,13 +1,11 @@
 """Read a supplied document locally. Never follow paths embedded in a trace."""
 
-import gzip
 import io
 import json
 import math
 import os
 import stat
 import sys
-import tarfile
 from contextlib import contextmanager
 from pathlib import PurePosixPath
 
@@ -59,6 +57,8 @@ def _source(path):
 
 
 def _archive(data):
+    import tarfile
+
     # Only read the first member into memory. Check every path and type, even
     # for unneeded blobs. No archive entry is extracted to the filesystem.
     result = None
@@ -92,6 +92,8 @@ def document(path):
     with _source(path) as stream:
         data = bounded_read(stream)
     if data.startswith(b"\x1f\x8b"):
+        import gzip
+
         with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
             data = bounded_read(stream)
     elif data.startswith(b"\x28\xb5\x2f\xfd"):

@@ -4,7 +4,7 @@ import socket
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from teach import local
+from teach import local, transport
 from tests.support import PrivateHome
 
 
@@ -44,7 +44,7 @@ class LocalRuntime(PrivateHome):
             ),
             patch.dict(os.environ, PRIVATE_EXAMPLE="fake-value"),
             patch("subprocess.Popen", return_value=child) as spawn,
-            patch.object(local, "_request", side_effect=TimeoutError),
+            patch.object(transport, "request", side_effect=TimeoutError),
             self.assertRaises(TimeoutError),
         ):
             local.answer("Question", [], "Observed", [])
@@ -70,7 +70,7 @@ class LocalRuntime(PrivateHome):
             patch("socket.socket") as create,
             patch.object(http.client.HTTPConnection, "connect") as tcp,
         ):
-            link = local.Connection("/private/server.sock", timeout=10)
+            link = transport.Connection("/private/server.sock", timeout=10)
             link.connect()
             create.assert_called_once_with(socket.AF_UNIX, socket.SOCK_STREAM)
             create.return_value.connect.assert_called_once_with("/private/server.sock")

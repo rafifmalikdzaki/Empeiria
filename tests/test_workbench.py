@@ -26,6 +26,41 @@ class Workbench(PrivateHome):
         self.send("message", role="final", text="15")
         self.send("run_end", "ok", capture="wrapper", exit_code=0)
 
+    def test_project_ipc_skips_unrelated_engines_and_command_setup(self):
+        self.send("run_start", project="Census")
+        key = dispatch({"op": "projects"})["projects"][0]["id"]
+        program = """
+import sys
+before = set(sys.modules)
+import empeiria
+result = empeiria.main()
+assert "http.client" not in sys.modules
+assert "adapters.provider" not in sys.modules
+assert "teach.exercises" not in sys.modules
+assert "diagnose.replay" not in sys.modules
+assert "argparse" not in set(sys.modules) - before
+assert result == 0
+"""
+        for op in ("projects", "project", "project_search", "project_ask"):
+            with self.subTest(op=op):
+                req = {"op": op}
+                if op != "projects":
+                    req["project"] = key
+                if op == "project_search":
+                    req["query"] = "Census"
+                if op == "project_ask":
+                    req["question"] = "What happened?"
+                proc = subprocess.run(
+                    [sys.executable, "-B", "-c", program, "request"],
+                    cwd=ROOT,
+                    input=json.dumps(req),
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout), dispatch(req))
+
     def test_desktop_never_opens_sealed_seed_or_private_attempts(self):
         self.assertEqual(dispatch({"op": "studies"})["transfer"]["status"], "planned")
         folder = self.home / "study" / "transfer"

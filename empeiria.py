@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Empeiria analysis and review. Workers only need report_issue or mcp."""
 
-import argparse
 import json
 import subprocess
 import sys
 
-from detect import flags
 from faultbook.inputs import bounded_read, parse
 
 
-def main():
+def _parser():
+    import argparse
+
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for mode in ("report_issue", "mcp"):
@@ -134,7 +134,21 @@ def main():
     trial.add_argument("group_id")
     trial.add_argument("--approved-by", required=True)
     commands.add_parser("rollback").add_argument("edit_id")
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    # Desktop invocations already carry a structured request on stdin.
+    if sys.argv[1:] == ["request"]:
+        from types import SimpleNamespace
+
+        args = SimpleNamespace(command="request")
+    else:
+        parser = _parser()
+        args = parser.parse_args()
+    if args.command in ("mcp", "report_issue"):
+        from detect import flags
+
     if args.command == "mcp":
         flags.serve(args.agent, args.run)
         return 0
