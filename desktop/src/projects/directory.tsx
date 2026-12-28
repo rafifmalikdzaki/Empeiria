@@ -29,7 +29,7 @@ export function ProjectDirectory({ model, close }: { model: ProjectsModel; close
           <button
             key={p.id}
             title={origin(p)}
-            aria-label={"Open project " + p.name}
+            aria-current={model.current?.id === p.id ? "page" : undefined}
             className={"pj-folder " + (model.current?.id === p.id ? "is-active" : "")}
             onClick={() => {
               model.select(p.id)
@@ -37,8 +37,14 @@ export function ProjectDirectory({ model, close }: { model: ProjectsModel; close
             }}
           >
             <ProjectIcon item={p} />
-            <strong>{p.name}</strong>
-            <small>{p.sessions}</small>
+            <strong>
+              <span className="sr-only">Open project </span>
+              {p.name}
+            </strong>
+            <small>
+              {p.sessions}
+              <span className="sr-only">{p.sessions === 1 ? " session" : " sessions"}</span>
+            </small>
           </button>
         ))}
       </div>

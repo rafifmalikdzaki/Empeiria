@@ -89,12 +89,17 @@ function NetworkMap({
         onClick={() => select(n.id)}
         className={`pj-node kind-${n.kind} lvl-${n.level}${center ? " is-center" : ""}`}
         title={desc(n)}
-        aria-label={(preview ? "Explore " : "Graph node ") + desc(n)}
+        aria-label={preview ? "Explore " + desc(n) : undefined}
         style={{ left: pos.x + "%", top: pos.y + "%" }}
       >
         <KindIcon entity={n} size={preview ? (center ? 19 : 14) : 17} />
         <span className="pj-node-copy">
-          {!preview && <small>{types[n.kind].title}</small>}
+          {!preview && (
+            <small>
+              <span className="sr-only">Graph node </span>
+              {types[n.kind].title}
+            </small>
+          )}
           <strong>{preview ? previewName(n) : n.label}</strong>
         </span>
       </button>
@@ -422,13 +427,12 @@ export function KnowledgeGraph({ selected }: { selected?: string }) {
           {open && (
             <div className="pj-picker-list">
               {options.slice(0, limit).map((n) => (
-                <button
-                  key={n.id}
-                  aria-label={`Focus ${n.kind} ${n.label}`}
-                  onClick={() => select(n.id)}
-                >
+                <button key={n.id} onClick={() => select(n.id)}>
                   <KindIcon entity={n} />
-                  <span>{n.label}</span>
+                  <span>
+                    <span className="sr-only">Focus </span>
+                    {n.label}
+                  </span>
                   <small>{types[n.kind].title}</small>
                 </button>
               ))}

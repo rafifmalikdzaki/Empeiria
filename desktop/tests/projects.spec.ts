@@ -59,7 +59,7 @@ test("creates, renames, moves a session and restores automatic grouping", async 
   await page.getByLabel("Destination project").selectOption("auto")
   await button(page, "Restore grouping").click()
   await expect(title(page, "Add a session")).toBeVisible()
-  await button(page, "Open project Example").click()
+  await button(page, "Open project Example 1 session").click()
   await expect(title(page, "Project summary")).toBeVisible()
 })
 test("examines graph neighbours, searches by type and opens evidence on the timeline", async ({
@@ -71,12 +71,12 @@ test("examines graph neighbours, searches by type and opens evidence on the time
   await button(page, "Zoom in").click()
   await button(page, "Fit graph").click()
   await page.getByLabel("Find a node").fill("importer.py")
-  await button(page, "Focus file importer.py").click()
+  await button(page, "Focus importer.py File").click()
   await expect(title(page, "importer.py")).toBeVisible()
   await expect(page.getByText("changed", { exact: true }).first()).toBeVisible()
   await button(page, "Previous node").click()
   await page.getByLabel("Find a node").fill("index")
-  await button(page, "Focus diagnostic Local index unavailable").click()
+  await button(page, "Focus Local index unavailable Diagnostic").click()
   await expect(page.getByText(/importer switched to reading/).first()).toBeVisible()
   await page
     .getByRole("button", { name: /Open event 3 in / })
@@ -120,7 +120,7 @@ test("teaches from the current project, follows citations and keeps the conversa
   await button(page, "Close teacher").click()
   await create(page, "Garden lab")
   await expect(page.getByText(/latest session exited with code/)).toHaveCount(0)
-  await button(page, "Open project Example").click()
+  await button(page, "Open project Example 1 session").click()
   await button(page, "Ask teacher").click()
   await expect(ask).toHaveValue("")
   await expect(tutor.getByText(/latest session exited with code/)).toHaveCount(0)
@@ -149,7 +149,7 @@ test("builds a note around live evidence and saves a validated A2UI section", as
   await expect(title(page, "Daily report")).toBeVisible()
   await expect(title(page, "Process outcomes")).toBeVisible()
   await page.reload()
-  await tab(page, "Sections").click()
+  await tab(page, "Sections 2").click()
   await page.getByRole("button", { name: /Open section Daily report/ }).click()
   await button(page, "Edit section").click()
   await button(page, "Archive section").click()
@@ -277,7 +277,7 @@ test("keeps the current project and skips reloading its graph when another check
   await tab(page, "Study").click()
   await expect(title(page, "Project study")).toBeVisible()
   await page.evaluate(() => window.dispatchEvent(new Event("focus")))
-  await expect(button(page, "Open project New activity")).toBeVisible()
+  await expect(button(page, "Open project New activity 1 session")).toBeVisible()
   await expect(title(page, "Project study")).toBeVisible()
   expect(opened).toHaveLength(1)
 })
@@ -303,4 +303,26 @@ test("shows reported local token counts once when reusing a lesson", async ({ pa
     await expect(page.getByText("380 input tokens · 62 output tokens")).toHaveCount(1)
   }
   await expect(page.getByText(/Reusing the previous answer/)).toBeVisible()
+})
+
+test("exposes visible evidence labels and links tabs to valid panels", async ({ page }) => {
+  await open(page)
+  await expect(page.locator(".pj-folder").first()).toHaveAccessibleName(/Example 1 session/)
+  await expect(page.locator(".pj-cite").first()).toHaveAccessibleName(/1 Open event/)
+  for (const name of ["Knowledge graph", "Trajectories"]) {
+    const trigger = tab(page, name)
+    await trigger.click()
+    const panel = await trigger.getAttribute("aria-controls")
+    expect(panel).toMatch(/^\S+$/)
+    await expect(page.getByRole("tabpanel")).toHaveAttribute("id", panel!)
+    if (name === "Knowledge graph") {
+      await expect(page.locator(".pj-node").filter({ hasText: "importer.py" })).toHaveAccessibleName(
+        /File importer\.py/,
+      )
+    } else {
+      await expect(page.locator(".pj-step").nth(1)).toHaveAccessibleName(
+        /Local index unavailable.*Open event 2/,
+      )
+    }
+  }
 })

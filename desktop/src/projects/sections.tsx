@@ -374,12 +374,14 @@ export function Sections({ selected }: { selected?: string }) {
           <button
             key={s.record_id}
             className="pj-item"
-            aria-label={"Open section " + s.title}
             onClick={() => go({ tab: "Sections", section: s.record_id })}
           >
             {s.surface ? <Braces size={18} /> : <BookOpenText size={18} />}
             <span>
-              <strong>{s.title}</strong>
+              <strong>
+                <span className="sr-only">Open section </span>
+                {s.title}
+              </strong>
               <small>
                 {s.surface
                   ? "Custom A2UI layout"

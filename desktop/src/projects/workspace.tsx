@@ -24,6 +24,8 @@ import { Teacher } from "./teacher"
 
 type Props = { model: ProjectsModel; shell: Shell }
 
+const tabId = (tab: Pane) => tab.replaceAll(" ", "-")
+
 export function Projects({ model, shell }: Props) {
   const { list, project, items, current } = model
   const busy = list.busy || project.busy
@@ -114,7 +116,14 @@ function Workspace({ data, model, shell }: Props & { data: View }) {
   const selected = panel.tab
   return (
     <ProjectContext.Provider value={{ ...maps, events, request, data, go, open, ask, edit, shell }}>
-      <Tabs.Root className="pj-root" value={selected} onValueChange={(tab) => go({ tab: tab as Pane })}>
+      <Tabs.Root
+        className="pj-root"
+        value={tabId(selected)}
+        onValueChange={(id) => {
+          const tab = tabs.find((label) => tabId(label) === id)
+          if (tab) go({ tab })
+        }}
+      >
         <header className="pj-head">
           <div className="pj-heading">
             <div className="pj-name">
@@ -168,7 +177,7 @@ function Workspace({ data, model, shell }: Props & { data: View }) {
           <div className="pj-tabbar">
             <Tabs.List className="pj-tabs" aria-label="Project pages">
               {tabs.map((tab) => (
-                <Tabs.Trigger value={tab} key={tab} aria-label={tab}>
+                <Tabs.Trigger value={tabId(tab)} key={tab}>
                   {tab}
                   {tab === "Sections" && !!data.sections.length && <small>{data.sections.length}</small>}
                 </Tabs.Trigger>
@@ -188,7 +197,7 @@ function Workspace({ data, model, shell }: Props & { data: View }) {
           </div>
         </header>
         <div className="pj-body">
-          <Tabs.Content key={selected} className="pj-scroll" ref={parent} value={selected}>
+          <Tabs.Content key={selected} className="pj-scroll" ref={parent} value={tabId(selected)}>
             <div className={`pj-content is-${selected.toLowerCase().split(" ")[0]}`}>
               {unassigned && (
                 <div className="pj-notice">

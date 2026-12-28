@@ -80,11 +80,11 @@ export function EventButton({
   return (
     <button
       className={className ?? "pj-ref"}
-      aria-label={name}
       title={name + " — " + ev.summary.slice(0, 132)}
       onClick={() => open(ev)}
     >
       {children ?? "#" + ev.number}
+      <span className="sr-only"> {name}</span>
     </button>
   )
 }
