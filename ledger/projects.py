@@ -55,6 +55,8 @@ class Directory:
         self.sessions = {}
         self.entries = {}
         self.parents = set()
+        self.files = {}
+        self.reviews = []
         stamp = hashlib.sha256()
         try:
             with store.directory() as folder:
@@ -66,9 +68,16 @@ class Directory:
                 for name in sorted(os.listdir(folder)):
                     if name.endswith(".jsonl"):
                         info = os.stat(name, dir_fd=folder, follow_symlinks=False)
-                        stamp.update(
-                            f"{name}:{info.st_mtime_ns}:{info.st_size}".encode()
+                        identity = (
+                            name,
+                            info.st_ino,
+                            info.st_mtime_ns,
+                            info.st_ctime_ns,
+                            info.st_size,
                         )
+                        stamp.update(repr(identity).encode())
+                        if name in {"labels.jsonl", "faults.jsonl", "reviews.jsonl"}:
+                            self.reviews.append(identity)
         except FileNotFoundError:
             pass
         self.revision = stamp.hexdigest()[:24]
@@ -80,7 +89,16 @@ class Directory:
         self.parents = {key for key, n in counts.items() if n == 1}
         latest = {}
         for entry, row in heads:
-            stamp.update(f"{entry.name}:{entry.modified}".encode())
+            info = os.stat(entry.name, dir_fd=folder, follow_symlinks=False)
+            identity = (
+                entry.name,
+                info.st_ino,
+                entry.modified,
+                info.st_ctime_ns,
+                info.st_size,
+            )
+            self.files[entry.name] = identity
+            stamp.update(repr(identity).encode())
             if entry.capture in _CHILD and _child(row, self.parents):
                 parent = row["wrapper_run_id"]
                 latest[parent] = max(latest.get(parent, 0), entry.modified)
@@ -147,10 +165,14 @@ class Directory:
     def members(self):
         return {"version": self.version, "sessions": list(self.sessions.values())}
 
-    def read(self, key):
+    def read(self, key, only=None):
         """Keep each linked event with exactly one parent, even with reused hook IDs."""
         self.get(key)
-        members = [s for s in self.sessions.values() if s["project"] == key]
+        members = [
+            s
+            for s in self.sessions.values()
+            if s["project"] == key and (only is None or s["id"] in only)
+        ]
         if not members:
             return
         with store.directory() as folder:
@@ -267,19 +289,26 @@ def dispatch(req):
         "project_section",
         "project_archive",
         "project_ask",
+        "project_search",
     }:
         from teach import local, projects
 
-        from . import project_graph, project_study, sections
+        from . import page_index, project_study, sections
 
-        view = project_graph.build(directory, req.get("project"))
-        if action == "project_ask":
-            return projects.ask(view, req)
-        if action == "project_snapshot":
-            return project_study.snapshot(view, req)
-        sections.attach(view)
-        if action in {"project_section", "project_archive"}:
-            return sections.save(view, req)
-        view["teacher"] = {"local_model": local.available()}
-        return view
+        with page_index.index(directory, req.get("project")) as pages:
+            if action == "project_search":
+                return {
+                    "matches": pages.search(
+                        req.get("query"), req.get("run"), req.get("limit", 12)
+                    )
+                }
+            if action == "project_ask":
+                return projects.ask(pages, req)
+            if action == "project_snapshot":
+                return project_study.snapshot(pages.view, req)
+            sections.attach(pages.view)
+            if action in {"project_section", "project_archive"}:
+                return sections.save(pages.view, req)
+            pages.view["teacher"] = {"local_model": local.available()}
+            return pages.complete()
     raise ValueError("unknown project action")

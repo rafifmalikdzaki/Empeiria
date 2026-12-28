@@ -1,0 +1,195 @@
+"""Generated-only checks of the disposable, project-scoped retrieval index."""
+
+import contextlib
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+
+from faultbook import store
+from faultbook.workbench import dispatch
+from ledger import project_graph, projects
+from tests.support import PrivateHome
+
+
+class Pages(PrivateHome):
+    def setUp(self):
+        super().setUp()
+        for run in ("one", "two", "three"):
+            self.send("run_start", run=run, project="Census")
+            self.send(
+                "check", "error", run=run, name="row count", text="header missing"
+            )
+            self.send("file_change", run=run, path="columns.py")
+            self.send("check", "ok", run=run, name="row count", text="8 rows")
+        self.send(
+            "output",
+            run="two",
+            text="Padding " * 128 + "The violet canary found ten empty bins.",
+        )
+        self.send(
+            "message", run="two", role="reasoning", text="omitted private example"
+        )
+        self.send(
+            "message",
+            run="two",
+            role="final",
+            text="Done",
+            native={"other": "hidden factory"},
+        )
+        self.send("output", run="one", text="WARN password=fake-value")
+        self.send("output", run="three", text="WARN check the violet import")
+        self.send("run_start", run="elsewhere", project="Garden")
+        self.send("output", run="elsewhere", text="outside-project violet canary")
+        self.key = next(
+            p["id"]
+            for p in dispatch({"op": "projects"})["projects"]
+            if p["name"] == "Census"
+        )
+
+    def ask(self, op="project", **kw):
+        return dispatch({"op": op, "project": self.key, **kw})
+
+    def scan(self, q, **kw):
+        return self.ask("project_search", query=q, **kw)["matches"]
+
+    def test_search_returns_actual_deep_event_and_tutor_cites_it(self):
+        view = self.ask()
+        hits = self.scan("violet canary")
+        self.assertEqual(len(hits), 1)
+        hit = hits[0]
+        self.assertIn("violet canary", hit["excerpt"])
+        ref = next(e for e in view["evidence"] if e["id"] == hit["id"])
+        self.assertEqual((ref["event_id"], ref["run"]), (hit["event_id"], hit["run"]))
+        answer = self.ask("project_ask", question="What about the violet canary?")
+        self.assertIn(hit["id"], answer["refs"])
+        self.assertIn("ten empty bins", answer["text"])
+        self.assertNotIn("outside-project", json.dumps(hits))
+        self.assertEqual(
+            self.scan(
+                "canary",
+                run=next(s["id"] for s in view["runs"] if s["run_id"] == "one"),
+            ),
+            [],
+        )
+        self.assertEqual(self.scan("canary", limit=1), hits)
+        self.assertIn("header missing", json.dumps(self.scan('"header missing"')))
+        self.assertTrue(self.scan("columns.py"))
+
+    def test_cached_read_skips_analysis_only_reanalyses_changed_sessions(self):
+        old = self.ask()
+        self.assertEqual(old["stats"]["recovered"], 3)
+        original = project_graph.Graph.add
+        touched = []
+
+        def record(graph, member, run):
+            touched.append(run.run_id)
+            return original(graph, member, run)
+
+        with patch.object(project_graph.Graph, "add", record):
+            self.assertEqual(self.ask(), old)
+            self.ask("project_ask", question="Did it pass?")
+            self.assertEqual(touched, [])
+            self.send("output", run="two", text="WARN Damaged record")
+            new = self.ask()
+            self.assertEqual(touched, ["two"])
+            self.assertEqual(new["stats"]["warnings"], 3)
+            self.assertNotEqual(
+                new["study"]["fingerprint"], old["study"]["fingerprint"]
+            )
+            self.assertEqual(
+                self.scan("damaged")[0]["event_id"], self.rows[-1]["event_id"]
+            )
+            self.assertEqual(touched, ["two"])
+        raw = project_graph.build(projects.Directory(), self.key)
+        for key in ("stats", "summary", "runs", "study", "graph", "evidence"):
+            self.assertEqual(new[key], raw[key], key)
+
+    def test_settings_snapshots_and_sections_are_fresh_and_never_in_search(self):
+        initial = self.ask()
+        self.ask(
+            "project_snapshot", version=0, fingerprint=initial["study"]["fingerprint"]
+        )
+        self.ask(
+            "project_section", title="Notebook", version=0, body="impossible sentinel"
+        )
+        view = self.ask()
+        self.assertEqual(len(view["study"]["snapshots"]), 1)
+        self.assertEqual(len(view["sections"]), 1)
+        for q in ("sentinel", "omitted", "factory", "fake-value", "outside-project"):
+            self.assertEqual(self.scan(q), [])
+        for file in (self.home / "index").iterdir():
+            self.assertFalse(file.stat().st_mode & 0o077)
+            for secret in (
+                b"omitted private",
+                b"hidden factory",
+                b"fake-value",
+                b"impossible sentinel",
+                b"outside-project",
+            ):
+                self.assertNotIn(secret, file.read_bytes())
+
+    def test_versions_detect_same_size_rewrites_and_moved_members(self):
+        old = self.ask()
+        path = self.home / "events" / store.filename("demo", "two")
+        stamp = path.stat()
+        path.write_bytes(path.read_bytes().replace(b"violet canary", b"yellow canary"))
+        os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        self.assertTrue(self.scan("yellow canary"))
+        two = next(s for s in old["runs"] if s["run_id"] == "two")
+        other = next(
+            p["id"]
+            for p in dispatch({"op": "projects"})["projects"]
+            if p["name"] == "Garden"
+        )
+        dispatch(
+            {
+                "op": "project_move",
+                "project": other,
+                "sessions": [two["id"]],
+                "version": 0,
+            }
+        )
+        self.assertEqual(self.scan("yellow"), [])
+        self.assertEqual(self.ask()["stats"]["sessions"], 2)
+        other_view = dispatch({"op": "project", "project": other})
+        self.assertEqual(other_view["stats"]["sessions"], 2)
+
+    def test_a_damaged_index_is_disposable_even_if_only_an_event_page_is_bad(self):
+        import sqlite3
+
+        with contextlib.closing(sqlite3.connect(self._cache())) as db:
+            db.execute("update events set payload='broken' where num=2")
+            db.commit()
+        self.assertEqual(self.ask()["stats"]["events"], 17)
+        self.assertEqual(len(self.ask()["evidence"]), 17)
+        name = self._cache()
+        name.write_bytes(b"broken")
+        self.assertIn("canary", self.scan("canary")[0]["excerpt"])
+
+    def _cache(self):
+        self.ask()
+        [path] = (self.home / "index").glob("*.sqlite")
+        return path
+
+    def test_unsafe_cache_is_bypassed_and_concurrent_queries_agree(self):
+        outsider = self.root / "outside"
+        outsider.mkdir()
+        (self.home / "index").symlink_to(outsider, target_is_directory=True)
+        self.assertTrue(self.scan("canary"))
+        self.assertEqual(list(outsider.iterdir()), [])
+        (self.home / "index").unlink()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            answers = list(pool.map(self.scan, ["violet canary"] * 8))
+        self.assertTrue(all(items == answers[0] for items in answers))
+        self.assertTrue(answers[0])
+
+    def test_untrusted_search_is_literal_bounded_and_never_a_filter_language(self):
+        for q in ("*", "  ", "x" * 601, None, []):
+            with self.assertRaises(ValueError):
+                self.scan(q)
+        for args in ({"limit": 500}, {"limit": True}, {"run": "outside"}):
+            with self.assertRaises(ValueError):
+                self.scan("canary", **args)
+        self.assertEqual(self.scan("violet OR outsideproject"), [])
+        self.assertEqual(self.scan('NOT column : ((*"'), [])

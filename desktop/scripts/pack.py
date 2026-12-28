@@ -29,6 +29,7 @@ FILES = {
         "library",
         "batches",
         "projects",
+        "page_index",
         "project_graph",
         "project_events",
         "project_study",

@@ -74,7 +74,7 @@ def directory(create=False, *, area="events", base=None):
     home = Path(base) if base else Path.home() / ".fault-ledger"
     if ".." in home.parts:
         raise ValueError("ambiguous ledger path")
-    if area not in {"events", "review", "study"}:
+    if area not in {"events", "review", "study", "index"}:
         raise ValueError("invalid ledger area")
     path = home.absolute() / area
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY

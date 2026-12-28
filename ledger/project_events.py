@@ -95,6 +95,20 @@ def statements(row):
             yield key.capitalize(), value
 
 
+def searchable(fact):
+    """Only visible fields may enter the index, even when a raw record has native data."""
+    data = fact["data"]
+    kind = fact["kind"]
+    if kind == "message" and data.get("role") not in _ROLES:
+        return ""
+    keys = (
+        ("text", "error", "output") if kind in {"tool_result", "check"} else ("text",)
+    )
+    visible = [short(data.get(key), 20000) for key in keys]
+    visible.extend(value for _, value in statements(fact))
+    return " ".join(v for v in visible if v)
+
+
 def events(run, session):
     grouped = defaultdict(list)
     for fact in run.facts:

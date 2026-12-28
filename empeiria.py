@@ -18,6 +18,14 @@ def main():
         sub.add_argument("--agent", required=True)
         sub.add_argument("--run", required=True)
     commands.add_parser("request", help="workbench request on stdin")
+    search = commands.add_parser(
+        "project_search",
+        help="find recorded events in one project's local full-text index",
+    )
+    search.add_argument("project")
+    search.add_argument("query")
+    search.add_argument("--run", help="session key from project_members")
+    search.add_argument("--limit", type=int, default=12)
     teacher = commands.add_parser(
         "enable-teacher", help="use local GGUF weights with the offline teacher"
     )

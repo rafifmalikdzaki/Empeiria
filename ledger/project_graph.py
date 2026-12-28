@@ -10,7 +10,7 @@ from faultbook import inspector, runs
 
 from . import journal, library
 from .labels import uid
-from .project_events import events, excerpt, paths, short, statements
+from .project_events import events, excerpt, paths, searchable, short, statements
 
 _RANK = {"error": 3, "warning": 2, "ok": 1, "info": 0}
 
@@ -46,7 +46,7 @@ def _hash(value):
 
 
 class Graph:
-    def __init__(self, project):
+    def __init__(self, project, annotations=None, index_event=None):
         self.project = project
         self.nodes = {}
         self.edges = {}
@@ -54,7 +54,8 @@ class Graph:
         self.checks = {}
         self.sessions = []
         self.evidence = []
-        self.annotations = _annotations()
+        self.annotations = _annotations() if annotations is None else annotations
+        self.index_event = index_event
         self.fingerprints = {}
         self.root = self.node(
             "project",
@@ -287,6 +288,11 @@ class Graph:
             answer = answer_ref = None
         for event, facts in rows:
             ref = event["id"]
+            if self.index_event:
+                extra = " ".join(searchable(f) for f in facts)
+                self.index_event(
+                    event, extra if extra.strip() != event["summary"] else ""
+                )
             for fact in facts:
                 related = list(self._fact(session, fact, ref, failures))
                 if runs.level(fact) in {"warning", "error"}:
@@ -329,6 +335,48 @@ class Graph:
                 "coverage": analysis["coverage"],
             }
         )
+
+    def fragment(self):
+        """Persist the contribution of one session, independent of project ordering."""
+        return {
+            "sessions": self.sessions,
+            "nodes": self.nodes,
+            "edges": list(self.edges.values()),
+            "topics": {
+                key: {**t, "runs": list(t["runs"])} for key, t in self.topics.items()
+            },
+            "checks": self.checks,
+            "fingerprints": self.fingerprints,
+        }
+
+    def merge(self, part, evidence):
+        self.sessions.extend(part["sessions"])
+        self.evidence.extend(evidence)
+        self.fingerprints.update(part["fingerprints"])
+        for key, node in part["nodes"].items():
+            old = self.nodes.get(key)
+            if old is None:
+                self.nodes[key] = node
+            else:
+                old["refs"].update(node["refs"])
+                if _RANK[node["level"]] > _RANK[old["level"]]:
+                    old["level"] = node["level"]
+        for edge in part["edges"]:
+            self.edge(edge["source"], edge["target"], edge["relation"], edge["refs"])
+        for key, topic in part["topics"].items():
+            old = self.topics.get(key)
+            if old is None:
+                self.topics[key] = {**topic, "runs": set(topic["runs"])}
+            else:
+                old["runs"].update(topic["runs"])
+                for attr in ("occurrences", "comparable", "unmatched", "answers"):
+                    old[attr] += topic[attr]
+        for key, check in part["checks"].items():
+            if key not in self.checks:
+                self.checks[key] = check
+            else:
+                for attr in ("passed", "failed", "unknown", "recovered", "pairs"):
+                    self.checks[key][attr] += check[attr]
 
     def result(self):
         from .project_study import overview

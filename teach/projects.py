@@ -59,7 +59,8 @@ def _reply(observation, refs, kind="", focus=None):
     }
 
 
-def _describe(node, view):
+def _describe(node, pages):
+    view = pages.view
     what = node["label"]
     kind = node["kind"]
     detail = node["detail"]
@@ -77,7 +78,7 @@ def _describe(node, view):
         times = "once" if count == 1 else f"{count} times"
         observation = f"“{what}” appeared {times} {scope}. {detail}"
         if topic["runs"] == 1 and node["level"] == "warning":
-            sid = next(e["run"] for e in view["evidence"] if e["id"] == refs[0])
+            sid = pages.resolve([refs[0]])[0]["run"]
             run = next(s for s in view["runs"] if s["id"] == sid)
             status = (
                 f"The process exited with code {run['exit_code']}."
@@ -143,12 +144,12 @@ def _match(question, nodes):
     return nodes[max(matches)[-1]] if matches else None
 
 
-def _guide(view, q, focus):
+def _guide(pages, q, focus):
+    view = pages.view
     nodes = {n["id"]: n for n in view["graph"]["nodes"]}
     if focus is not None and (not isinstance(focus, str) or focus not in nodes):
         raise ValueError("select a node from the current project")
     sessions = view["runs"]
-    evidence = view["evidence"]
     if not sessions:
         return _reply(
             "No sessions are recorded in this project yet. The outcome is unknown.", []
@@ -157,8 +158,8 @@ def _guide(view, q, focus):
         number = int(selected[1])
         items = [
             e
-            for e in evidence
-            if e["number"] == number and (not focus or e["id"] in nodes[focus]["refs"])
+            for e in pages.number(number)
+            if not focus or e["id"] in nodes[focus]["refs"]
         ]
         if len(items) != 1:
             return _reply(
@@ -175,12 +176,12 @@ def _guide(view, q, focus):
             None,
         )
         if node:
-            return _describe(node, view)
+            return _describe(node, pages)
         return _reply(
             f"Event {number} records “{item['summary']}”.", [item["id"]], item["kind"]
         )
     if focus and focus != view["graph"]["root"]:
-        return _describe(nodes[focus], view)
+        return _describe(nodes[focus], pages)
     study = view["study"]
     stats = view["stats"]
     if re.search(
@@ -226,7 +227,7 @@ def _guide(view, q, focus):
                 "diagnostic",
             )
         match = _match(q, pool)
-        return _describe(match or next(iter(pool.values())), view)
+        return _describe(match or next(iter(pool.values())), pages)
     if re.search(
         r"\b(explain\w*|reason\w*|decisions?|rationale|thinking)\b", q
     ) and re.search(r"\b(worker|agent|reason\w*|decisions?|rationale|thinking)\b", q):
@@ -256,7 +257,7 @@ def _guide(view, q, focus):
             if match and match["kind"] == "check"
             else nodes[study["checks"][0]["node"]]
         )
-        return _describe(target, view)
+        return _describe(target, pages)
     if re.search(r"\b(exit|pass\w*|success\w*|outcome|process|succeed\w*)\b", q):
         last = sessions[0]
         what = (
@@ -269,8 +270,71 @@ def _guide(view, q, focus):
             + f" Project totals are {stats['passed']} clean exits, {stats['failed']} failed exits and {stats['unknown']} unknown outcomes.",
             [s["end"] for s in sessions],
         )
+    terms = re.findall(r"[^\W_]+", q)
+    ignore = frozenset(
+        [
+            "what",
+            "which",
+            "who",
+            "how",
+            "when",
+            "where",
+            "why",
+            "did",
+            "does",
+            "the",
+            "with",
+            "can",
+            "could",
+            "teach",
+            "about",
+            "is",
+            "there",
+            "are",
+            "was",
+            "it",
+            "explain",
+            "an",
+            "and",
+            "show",
+            "tell",
+            "of",
+            "me",
+            "this",
+            "you",
+            "summary",
+            "give",
+            "for",
+            "overview",
+            "project",
+            "happened",
+            "my",
+            "from",
+            "a",
+            "they",
+            "have",
+            "has",
+            "i",
+            "that",
+        ]
+    )
+    keywords = [w for w in terms if len(w) > 1 and w not in ignore]
+    if keywords and not re.search(
+        r"\b(repeat\w*|recur\w*|problem\w*|issue\w*|diagnostic\w*|faults?)\b", q
+    ):
+        if match and (
+            match["label"].casefold() in q
+            or all(w in match["label"].casefold() for w in keywords)
+        ):
+            return _describe(match, pages)
+        hits = pages.search(" ".join(keywords[:10])[:600], limit=4)
+        if hits:
+            return _reply(
+                "The closest recorded passage reads “" + hits[0]["excerpt"] + "”.",
+                [h["id"] for h in hits],
+            )
     if match:
-        return _describe(match, view)
+        return _describe(match, pages)
     if re.search(
         r"\b(warn\w*|problems?|issues?|repeat\w*|errors?|fail\w*|diagnostic\w*|recur\w*|faults?)\b",
         q,
@@ -291,7 +355,7 @@ def _guide(view, q, focus):
             None,
         )
         if node:
-            return _describe(node, view)
+            return _describe(node, pages)
         return _reply(
             "No matching diagnostic is visible in this recording. Unobserved problems are unknown.",
             [s["end"] for s in sessions],
@@ -337,7 +401,7 @@ def _apply(guide, result, evidence):
     )
 
 
-def ask(view, req):
+def ask(pages, req):
     q = req.get("question")
     history = req.get("history", [])
     mode = req.get("mode", "guide")
@@ -359,16 +423,24 @@ def ask(view, req):
         query,
     )
     context = query + " " + previous[-1] if followup and previous else query
-    guide = _guide(view, context.casefold(), req.get("focus"))
+    guide = _guide(pages, context.casefold(), req.get("focus"))
     if mode == "model" and guide["refs"]:
-        lookup = {e["id"]: e for e in view["evidence"]}
-        evidence = [lookup[r] for r in guide["refs"][:8]]
+        evidence = []
+        seen = set()
+        for e in pages.resolve(guide["refs"]):
+            key = (e["kind"], e["status"], e["summary"][:240])
+            if key in seen:
+                continue
+            seen.add(key)
+            evidence.append(e)
+            if len(evidence) == 4:
+                break
         excerpts = [
             {
                 "source": i,
                 "kind": e["kind"],
                 "status": e["status"],
-                "excerpt": e["summary"][:300],
+                "excerpt": e["summary"][:240],
             }
             for i, e in enumerate(evidence, 1)
         ]
