@@ -246,6 +246,12 @@ def register_checkout():
 
 def dispatch(req):
     action = req["op"]
+    if action in {"project_catalog", "project_preview"}:
+        from . import surfaces
+
+        if action == "project_preview":
+            return {"surface": surfaces.validate(req.get("document"))}
+        return {"catalog": surfaces.catalog(), "example": surfaces.example()}
     directory = Directory()
     if action == "projects":
         return directory.index()
@@ -255,11 +261,13 @@ def dispatch(req):
         return directory.name(req, action == "project_create")
     if action == "project_move":
         return directory.move(req)
-    if action in {"project", "project_snapshot"}:
-        from . import project_graph, project_study
+    if action in {"project", "project_snapshot", "project_section", "project_archive"}:
+        from . import project_graph, project_study, sections
 
-        view = project_graph.build(directory, req.get("project"))
+        view = sections.attach(project_graph.build(directory, req.get("project")))
         if action == "project_snapshot":
             return project_study.snapshot(view, req)
+        if action in {"project_section", "project_archive"}:
+            return sections.save(view, req)
         return view
     raise ValueError("unknown project action")

@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/rafifmalikdzaki/Empeiria/main/docs/a2ui/project-v1.json",
+  "catalogId": "https://raw.githubusercontent.com/rafifmalikdzaki/Empeiria/main/docs/a2ui/project-v1.json",
+  "protocolVersion": "1.0",
+  "title": "Empeiria project sections",
+  "instructions": "Send one v1.0 createSurface with surfaceId, catalogId and components. Use a tree rooted at id root. Use each component once, at most 48 components, six levels and 32768 UTF-8 bytes. Use literal arguments only. Use Text for notes, Metric for computed values and EvidenceList for links to the recorded evidence.",
+  "components": {
+    "Row": {
+      "type": "object",
+      "description": "Arrange child components in order.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$"
+        },
+        "component": {
+          "const": "Row"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    "Column": {
+      "type": "object",
+      "description": "Arrange child components in order.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$"
+        },
+        "component": {
+          "const": "Column"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$"
+          },
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    "Text": {
+      "type": "object",
+      "description": "A plain annotation attributed to the view author.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$"
+        },
+        "component": {
+          "const": "Text"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "pattern": "^[^<>]+$"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Metric": {
+      "type": "object",
+      "description": "Show a count calculated from the current project.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$"
+        },
+        "component": {
+          "const": "Metric"
+        },
+        "metric": {
+          "type": "string",
+          "enum": [
+            "sessions",
+            "passed",
+            "failed",
+            "unknown",
+            "incomplete",
+            "events",
+            "warnings",
+            "errors",
+            "files",
+            "checks",
+            "failed_checks",
+            "findings",
+            "reports",
+            "repeated",
+            "statements",
+            "recovered"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "metric"
+      ],
+      "additionalProperties": false
+    },
+    "EvidenceList": {
+      "type": "object",
+      "description": "Show linked project items and source events.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$"
+        },
+        "component": {
+          "const": "EvidenceList"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "fault",
+            "diagnostic",
+            "check",
+            "file",
+            "tool",
+            "explanation",
+            "report",
+            "commit",
+            "agent",
+            "session"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "kind",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "OutcomeChart": {
+      "type": "object",
+      "description": "Process outcomes across recorded sessions.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$"
+        },
+        "component": {
+          "const": "OutcomeChart"
+        }
+      },
+      "required": [
+        "id",
+        "component"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectSummary": {
+      "type": "object",
+      "description": "The local written summary, including evidence links.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,39}$"
+        },
+        "component": {
+          "const": "ProjectSummary"
+        }
+      },
+      "required": [
+        "id",
+        "component"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "functions": {},
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        {
+          "$ref": "#/components/Row"
+        },
+        {
+          "$ref": "#/components/Column"
+        },
+        {
+          "$ref": "#/components/Text"
+        },
+        {
+          "$ref": "#/components/Metric"
+        },
+        {
+          "$ref": "#/components/EvidenceList"
+        },
+        {
+          "$ref": "#/components/OutcomeChart"
+        },
+        {
+          "$ref": "#/components/ProjectSummary"
+        }
+      ]
+    },
+    "anyFunction": false
+  }
+}

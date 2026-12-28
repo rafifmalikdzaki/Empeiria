@@ -1,0 +1,58 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "health",
+    "catalogId": "https://raw.githubusercontent.com/rafifmalikdzaki/Empeiria/main/docs/a2ui/project-v1.json",
+    "components": [
+      {
+        "id": "root",
+        "component": "Column",
+        "children": [
+          "prompt",
+          "stats",
+          "chart",
+          "issues"
+        ]
+      },
+      {
+        "id": "prompt",
+        "component": "Text",
+        "text": "Which checks need another look?"
+      },
+      {
+        "id": "stats",
+        "component": "Row",
+        "children": [
+          "checks",
+          "misses",
+          "recovered"
+        ]
+      },
+      {
+        "id": "checks",
+        "component": "Metric",
+        "metric": "checks"
+      },
+      {
+        "id": "misses",
+        "component": "Metric",
+        "metric": "failed_checks"
+      },
+      {
+        "id": "recovered",
+        "component": "Metric",
+        "metric": "recovered"
+      },
+      {
+        "id": "chart",
+        "component": "OutcomeChart"
+      },
+      {
+        "id": "issues",
+        "component": "EvidenceList",
+        "kind": "diagnostic",
+        "limit": 6
+      }
+    ]
+  }
+}

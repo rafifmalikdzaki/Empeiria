@@ -19,6 +19,14 @@ def main():
         sub.add_argument("--run", required=True)
     commands.add_parser("request", help="workbench request on stdin")
     commands.add_parser(
+        "project-catalog", help="print the local A2UI catalog"
+    ).add_argument("--example", action="store_true")
+    layout = commands.add_parser(
+        "project-view", help="save a read-only project section from A2UI on stdin"
+    )
+    layout.add_argument("project")
+    layout.add_argument("title")
+    commands.add_parser(
         "project-here",
         help="register the current Git checkout before its first recording",
     )
@@ -120,7 +128,23 @@ def main():
 
             sys.stdout.write(exchange.render(runs.read(args.run_id, args.agent)))
             return 0
-        if args.command == "project-here":
+        if args.command == "project-catalog":
+            result = dispatch({"op": "project_catalog"})[
+                "example" if args.example else "catalog"
+            ]
+        elif args.command == "project-view":
+            from ledger.surfaces import MAX_BYTES
+
+            result = dispatch(
+                {
+                    "op": "project_section",
+                    "project": args.project,
+                    "title": args.title,
+                    "version": 0,
+                    "document": sys.stdin.buffer.read(MAX_BYTES + 1).decode("utf-8"),
+                }
+            )
+        elif args.command == "project-here":
             from ledger.projects import register_checkout
 
             result = register_checkout()

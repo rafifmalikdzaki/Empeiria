@@ -32,6 +32,8 @@ FILES = {
         "project_graph",
         "project_events",
         "project_study",
+        "sections",
+        "surfaces",
     ],
     "diagnose": ["examples", "replay"],
     "improve": ["checks", "gate", "trials"],
