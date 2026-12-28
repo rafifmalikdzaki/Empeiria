@@ -22,7 +22,7 @@ from . import journal, project_graph
 from .project_events import short
 
 # Bump for any change to event excerpts, graph rules, or the storage layout.
-_VERSION = 6
+_VERSION = 7
 _APPLICATION = 0x45504A31
 _CHECKSUM = "user.empeiria.project-checksum"
 _DATABASE_ERRORS = (sqlite3.Error, zlib.error, OSError, ValueError, KeyError, TypeError)

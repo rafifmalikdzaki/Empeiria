@@ -30,6 +30,26 @@ class Projects(PrivateHome):
             before, {p.name: p.read_bytes() for p in (self.home / "events").iterdir()}
         )
 
+    def test_recent_file_changes_keep_the_latest_citation_outside_the_first_page(self):
+        self.send("run_start", project="Inventory")
+        for i in range(52):
+            self.send("message", text="update")
+        for i in range(9):
+            self.send("file_change", path=f"{i}.py")
+        latest = self.send("file_change", path="4.py")
+        project = self.catalog()["Inventory"]["id"]
+        for _ in range(2):
+            view = self.ask("project", project=project, outline=True)
+            edits = view["runs"][0]["changes"]
+            self.assertEqual(len(edits), 4)
+            self.assertEqual(edits[0]["time"], latest["time"])
+            nodes = {n["id"]: n for n in view["graph"]["nodes"]}
+            self.assertEqual(
+                [nodes[e["node"]]["label"] for e in edits],
+                ["4.py", "8.py", "7.py", "6.py"],
+            )
+            self.assertEqual(edits[0]["ref"], nodes[edits[0]["node"]]["refs"][-1])
+
     def test_manual_assignment_is_versioned_reversible_and_preserves_the_source(self):
         self.send("run_start", run="one", project="Calendar")
         self.send("run_start", run="two")

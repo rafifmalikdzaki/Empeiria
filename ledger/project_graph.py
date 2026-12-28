@@ -279,6 +279,7 @@ class Graph:
         answer = final["data"].get("text") if final else None
         if not isinstance(answer, str) or not short(answer):
             answer = answer_ref = None
+        changes = {}
         for event, facts in rows:
             ref = event["id"]
             if self.index_event:
@@ -288,6 +289,16 @@ class Graph:
                 )
             for fact in facts:
                 related = list(self._fact(session, fact, ref, failures))
+                for target in related:
+                    if self.nodes[target]["kind"] == "file":
+                        changes.pop(target, None)
+                        changes[target] = {
+                            "time": event["time"],
+                            "node": target,
+                            "ref": ref,
+                        }
+                        if len(changes) > 4:
+                            del changes[next(iter(changes))]
                 if runs.level(fact) in {"warning", "error"}:
                     diagnostic = self._diagnostic(
                         session, fact, ref, answer, answer_ref
@@ -320,6 +331,7 @@ class Graph:
                 "incomplete": run.incomplete,
                 "events": len(evidence),
                 **metrics.summary(evidence),
+                "changes": list(reversed(changes.values())),
                 "started": evidence[0]["time"],
                 "ended": evidence[-1]["time"],
                 "warnings": sum(e["level"] == "warning" for e in evidence),
