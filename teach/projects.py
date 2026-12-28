@@ -60,7 +60,7 @@ def _reply(observation, refs, kind="", focus=None):
     }
 
 
-def _describe(node, pages):
+def _describe(node, pages, *, brief=False):
     view = pages.view
     what = node["label"]
     kind = node["kind"]
@@ -78,7 +78,7 @@ def _describe(node, pages):
         )
         times = "once" if count == 1 else f"{count} times"
         observation = f"“{what}” appeared {times} {scope}. {detail}"
-        if topic["runs"] == 1 and node["level"] == "warning":
+        if not brief and topic["runs"] == 1 and node["level"] == "warning":
             sid = pages.resolve([refs[0]])[0]["run"]
             run = next(s for s in view["runs"] if s["id"] == sid)
             status = (
@@ -121,7 +121,8 @@ _QUESTION_WORDS = _vocabulary("""
     project happened my from they have has that please
 """)
 _KIND_WORDS = _vocabulary("""
-    worker agent do we our their your its these those any all many often more
+    worker agent do we our their your its these those any all many often more were
+    could would should matters matter mean event events find list shown occurred
     warning warnings warn error errors check checks test tests results result
     repeat repeated repeating repeats recur recurring multiple affect affected
     fail failed failing failures failure pass passes passed succeed succeeded
@@ -163,20 +164,40 @@ def _match(question, nodes):
     return nodes[max(matches)[-1]] if matches else None
 
 
+def _describe_set(nodes, pages):
+    if len(nodes) == 1:
+        return _describe(nodes[0], pages)
+    # Each observation gets at least one citation ahead of repeated examples.
+    items = [_describe(n, pages, brief=True) for n in nodes[:4]]
+    notes = list(dict.fromkeys(item["text"] for item in items))
+    if len(nodes) > len(items):
+        notes.append(
+            f"Showing {len(items)} of {len(nodes)} groups. Open Study for the full list."
+        )
+    refs = [item["refs"][0] for item in items]
+    refs.extend(r for item in items for r in item["refs"][1:])
+    return _reply(" ".join(notes), refs, nodes[0]["kind"])
+
+
 def _named(pages, q, pool):
     words = _keywords(q, named=True)
     if not words:
         return None
-    candidates = [
-        node
-        for node in pool.values()
-        if (
-            re.search(r"(?<!\w)" + re.escape(node["label"].casefold()) + r"(?!\w)", q)
-            or set(words) <= set(re.findall(r"[^\W_]+", node["label"].casefold()))
-        )
+    groups = [
+        set(_keywords(part, named=True))
+        for part in re.split(r"\s+(?:and|versus|vs)\s+|,", q, maxsplit=3)
     ]
+    groups = [g for g in groups if g]
+    candidates = []
+    for node in pool.values():
+        name = node["label"].casefold()
+        vocabulary = set(re.findall(r"[^\W_]+", name))
+        if any(group <= vocabulary for group in groups) or (
+            name in q and re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", q)
+        ):
+            candidates.append(node)
     if candidates:
-        return _describe(max(candidates, key=lambda n: len(n["refs"])), pages)
+        return _describe_set(candidates, pages)
     # A diagnostic title can be a shorter form of the observed wording.
     hits = pages.search(" ".join(words[:10])[:600], limit=12)
     for hit in hits:
@@ -273,7 +294,12 @@ def _guide(pages, q, focus):
                 [s["end"] for s in sessions],
                 "diagnostic",
             )
-        return _named(pages, q, pool) or _describe(next(iter(pool.values())), pages)
+        named = _named(pages, q, pool)
+        if named:
+            return named
+        if re.search(r"\b(warnings|errors)\b", q):
+            return _describe_set(list(pool.values()), pages)
+        return _describe(next(iter(pool.values())), pages)
     if re.search(
         r"\b(explain\w*|reason\w*|decisions?|rationale|thinking)\b", q
     ) and re.search(r"\b(worker|agent|reason\w*|decisions?|rationale|thinking)\b", q):
@@ -302,6 +328,15 @@ def _guide(pages, q, focus):
         named = _named(pages, q, pool)
         if named:
             return named
+        if re.search(r"\brecover\w*", q):
+            recovered = [c for c in study["checks"] if c["recovered"]]
+            if recovered:
+                return _describe_set([pool[c["node"]] for c in recovered], pages)
+            return _reply(
+                "No named check has a recorded failure followed by a pass in the same session.",
+                [r for node in pool.values() for r in node["refs"]],
+                "check",
+            )
         if len(pool) == 1:
             return _describe(next(iter(pool.values())), pages)
         return _reply(
@@ -430,11 +465,12 @@ def ask(pages, req):
         raise ValueError("expected a short question")
     query = text(q.strip())
     previous = [text(v.strip()) for v in history]
-    followup = re.fullmatch(
-        r"(?i)(why|how|then what|what next|explain( that| more)?|tell me more|and then|go on|what about that)[?!. ]*",
-        query,
+    followup = re.compile(
+        r"(?i)(why|how|then what|what next|explain( that| more)?|tell me more|and then|go on|what about that)[?!. ]*"
     )
-    context = query + " " + previous[-1] if followup and previous else query
+    context = next(
+        (s for s in reversed([*previous, query]) if not followup.fullmatch(s)), query
+    )
     guide = _guide(pages, context.casefold(), req.get("focus"))
     passages = guide.pop("excerpts", {})
     if mode == "model" and guide["refs"]:

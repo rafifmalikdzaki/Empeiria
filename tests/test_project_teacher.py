@@ -244,6 +244,35 @@ class Teacher(PrivateHome):
         self.assertEqual({first["kind"], second["kind"]}, {"message", "output"})
         self.assertIn("Slow scan", str(model.call_args.args[-1]))
 
+    def test_teaches_more_than_one_warning_and_keeps_the_named_followup(self):
+        self.send("output", text="WARN Memory budget exceeded")
+        self.send("output", text="WARN Unrelated warning")
+        evidence = {e["id"]: e["summary"] for e in self.view()["evidence"]}
+        for question in (
+            "What were the warnings?",
+            "Explain the 2 slow scan warnings and the memory budget warning.",
+        ):
+            out = self.ask(question)
+            self.assertIn("Slow scan", out["text"])
+            self.assertIn("Memory budget exceeded", out["text"])
+            self.assertTrue(any("Memory budget" in evidence[r] for r in out["refs"]))
+        self.assertNotIn("Unrelated warning", out["text"])
+        named = "Why the memory budget warning?"
+        for history in ([named], [named, "Why?"]):
+            followup = self.ask("Tell me more", history=history)
+            self.assertIn("Memory budget exceeded", followup["text"])
+            self.assertNotIn("Slow scan", followup["text"])
+
+    def test_recovery_question_names_only_checks_with_observed_recoveries(self):
+        self.send("check", "error", name="size")
+        self.send("check", "ok", name="other")
+        out = self.ask("Which checks recovered?")
+        self.assertIn("load", out["text"])
+        self.assertNotIn("size", out["text"])
+        view = self.view()
+        recovered = next(c for c in view["study"]["checks"] if c["recovered"])
+        self.assertEqual(set(out["refs"]), set(recovered["pairs"][0]))
+
     def test_tutor_settings_are_not_changeable_through_ipc(self):
         for action in (
             "enable-teacher",
