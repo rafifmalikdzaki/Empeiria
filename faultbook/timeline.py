@@ -72,7 +72,8 @@ def _read(folder, name):
                 yield row
 
 
-def _entries(folder):
+def heads(folder):
+    """Read the first valid record once for session and project indexes."""
     for name in os.listdir(folder):
         if not re.fullmatch(r"[a-f0-9]{24}\.jsonl", name):
             continue
@@ -80,17 +81,25 @@ def _entries(folder):
             info = os.stat(name, dir_fd=folder, follow_symlinks=False)
             for row in _read(folder, name):
                 if row:
-                    yield _Entry(
-                        info.st_mtime_ns,
-                        name,
-                        row["agent"],
-                        row["run_id"],
-                        row["capture"],
+                    yield (
+                        _Entry(
+                            info.st_mtime_ns,
+                            name,
+                            row["agent"],
+                            row["run_id"],
+                            row["capture"],
+                        ),
+                        row,
                     )
                     break
         except OSError:
             # Entries not owned by the user, links, and special files are not traces.
             continue
+
+
+def _entries(folder):
+    for entry, _ in heads(folder):
+        yield entry
 
 
 def _compact(data):

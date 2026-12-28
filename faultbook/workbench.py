@@ -225,6 +225,14 @@ def _dispatch(req, collection):
         return sessions.dispatch(req)
     if collection == "example" and action not in ("list", "inspect", "ask"):
         raise ValueError("read-only example")
+    if (
+        collection == "personal"
+        and isinstance(action, str)
+        and (action == "projects" or action.startswith("project_"))
+    ):
+        from ledger.projects import dispatch
+
+        return dispatch(req)
     if action == "list":
         return {
             "runs": runs.catalog()

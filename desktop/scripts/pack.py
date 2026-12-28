@@ -23,7 +23,7 @@ FILES = {
         "workbench",
     ],
     "detect": ["flags", "reviewer", "rules", "scoring"],
-    "ledger": ["journal", "labels", "library", "batches"],
+    "ledger": ["journal", "labels", "library", "batches", "projects"],
     "diagnose": ["examples", "replay"],
     "improve": ["checks", "gate", "trials"],
     "sandbox": [

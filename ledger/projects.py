@@ -1,0 +1,242 @@
+"""Project membership is a reversible index over personal session headers."""
+
+import hashlib
+import os
+from collections import Counter
+
+from faultbook import project_id, runs, store, timeline
+from faultbook.redact import clean
+
+from . import journal
+
+_CHILD = {"hook", "event"}
+
+
+def version(request):
+    expected = request.get("version")
+    if type(expected) is not int or expected < 0:
+        raise ValueError("expected a project version")
+    return expected
+
+
+def _child(row, parents):
+    parent = row.get("wrapper_run_id")
+    return isinstance(parent, str) and parent in parents
+
+
+def _project(key, name, origin, version=0):
+    return {
+        "id": key,
+        "name": name,
+        "origin": origin,
+        "version": version,
+        "sessions": 0,
+        "modified": None,
+    }
+
+
+class Directory:
+    def __init__(self):
+        self.projects = {
+            row["record_id"]: _project(
+                row["record_id"], row["name"], row["origin"], row["version"]
+            )
+            for row in journal.latest("projects")
+        }
+        self.moves = {}
+        self.version = 0
+        for change in journal.rows("project_members"):
+            self.version = change["version"]
+            for session in change["sessions"]:
+                if change["project"] == "auto":
+                    self.moves.pop(session, None)
+                else:
+                    self.moves[session] = change["project"]
+        self.sessions = {}
+        self.entries = {}
+        self.parents = set()
+        stamp = hashlib.sha256()
+        try:
+            with store.directory() as folder:
+                self._index(folder, stamp)
+        except FileNotFoundError:
+            pass
+        try:
+            with store.directory(area="review") as folder:
+                for name in sorted(os.listdir(folder)):
+                    if name.endswith(".jsonl"):
+                        info = os.stat(name, dir_fd=folder, follow_symlinks=False)
+                        stamp.update(
+                            f"{name}:{info.st_mtime_ns}:{info.st_size}".encode()
+                        )
+        except FileNotFoundError:
+            pass
+        self.revision = stamp.hexdigest()[:24]
+
+    def _index(self, folder, stamp):
+        heads = sorted(timeline.heads(folder), key=lambda h: h[0], reverse=True)
+        self.entries = {e.name: e for e, _ in heads}
+        counts = Counter(e.run_id for e, _ in heads if e.capture == "wrapper")
+        self.parents = {key for key, n in counts.items() if n == 1}
+        latest = {}
+        for entry, row in heads:
+            stamp.update(f"{entry.name}:{entry.modified}".encode())
+            if entry.capture in _CHILD and _child(row, self.parents):
+                parent = row["wrapper_run_id"]
+                latest[parent] = max(latest.get(parent, 0), entry.modified)
+                # A single hook file may contain both linked and standalone turns.
+                row = next(
+                    (
+                        r
+                        for r in timeline._read(folder, entry.name)
+                        if r and not _child(r, self.parents)
+                    ),
+                    None,
+                )
+                if not row:
+                    continue
+            sid = "s-" + entry.name[:-6]
+            key, name, origin = project_id.identify(row["data"])
+            self.projects.setdefault(key, _project(key, name, origin))
+            self.sessions[sid] = {
+                "id": sid,
+                "automatic": key,
+                "project": key,
+                "manual": False,
+                "run_id": entry.run_id,
+                "agent": entry.agent,
+                "modified": entry.modified / 1e9,
+                "capture": entry.capture,
+            }
+        for sid, item in self.sessions.items():
+            dest = self.moves.get(sid)
+            if dest in self.projects:
+                item.update(project=dest, manual=True)
+            if item["capture"] == "wrapper":
+                item["modified"] = max(
+                    item["modified"], latest.get(item["run_id"], 0) / 1e9
+                )
+            project = self.projects[item["project"]]
+            project["sessions"] += 1
+            project["modified"] = max(
+                project["modified"] or item["modified"], item["modified"]
+            )
+        bucket = project_id.UNASSIGNED
+        if bucket in self.projects and not self.projects[bucket]["sessions"]:
+            self.projects.pop(bucket)
+
+    def get(self, key):
+        if not isinstance(key, str) or key not in self.projects:
+            raise ValueError("unknown project")
+        return self.projects[key]
+
+    def index(self):
+        return {
+            "projects": sorted(
+                self.projects.values(),
+                key=lambda p: (
+                    p["id"] == project_id.UNASSIGNED,
+                    -(p["modified"] or 0),
+                    p["name"].casefold(),
+                    p["id"],
+                ),
+            ),
+            "revision": self.revision,
+        }
+
+    def members(self):
+        return {"version": self.version, "sessions": list(self.sessions.values())}
+
+    def read(self, key):
+        """Keep each linked event with exactly one parent, even with reused hook IDs."""
+        self.get(key)
+        members = [s for s in self.sessions.values() if s["project"] == key]
+        if not members:
+            return
+        with store.directory() as folder:
+            wrappers = {
+                s["run_id"] for s in members if s["capture"] == "wrapper"
+            } & self.parents
+            links = (
+                timeline.index_links(folder, self.entries.values(), wrappers)
+                if wrappers
+                else {}
+            )
+            for session in members:
+                entry = self.entries[session["id"][2:] + ".jsonl"]
+                linked = (
+                    links.get(entry.run_id, {}) if entry.capture == "wrapper" else {}
+                )
+                rows, damaged = timeline.collect(
+                    folder, [entry, *linked], entry, linked
+                )
+                if entry.capture in _CHILD:
+                    rows = [r for r in rows if not _child(r, self.parents)]
+                if not rows or len({r["event_id"] for r in rows}) != len(rows):
+                    raise ValueError("ambiguous session events")
+                yield (
+                    session,
+                    runs.Run(
+                        entry.run_id,
+                        entry.agent,
+                        entry.capture,
+                        clean(rows, truncate=False),
+                        damaged,
+                    ),
+                )
+
+    def name(self, req, create):
+        name = project_id.label(req.get("name"))
+        key = project_id.named(name) if create else req.get("project")
+        if key == project_id.UNASSIGNED or (create and key in self.projects):
+            raise ValueError("reserved or duplicate project")
+        if any(
+            p["name"].casefold() == name.casefold() and p["id"] != key
+            for p in self.projects.values()
+        ):
+            raise ValueError("choose a distinct name")
+        origin = "manual" if create else self.get(key)["origin"]
+        row = journal.add(
+            "projects",
+            key,
+            {"name": name, "origin": origin},
+            expected=0 if create else version(req),
+        )
+        return {
+            **self.projects.get(key, _project(key, name, origin)),
+            "name": name,
+            "version": row["version"],
+        }
+
+    def move(self, req):
+        key = req.get("project")
+        if key != "auto":
+            self.get(key)
+            if key == project_id.UNASSIGNED:
+                raise ValueError("use automatic grouping instead")
+        ids = req.get("sessions")
+        if (
+            not isinstance(ids, list)
+            or not ids
+            or any(not isinstance(s, str) or s not in self.sessions for s in ids)
+        ):
+            raise ValueError("unknown sessions")
+        changes = {"sessions": sorted(set(ids)), "project": key}
+        row = journal.add(
+            "project_members", "locations", changes, expected=version(req)
+        )
+        return {"version": row["version"], "moved": len(changes["sessions"])}
+
+
+def dispatch(req):
+    action = req["op"]
+    directory = Directory()
+    if action == "projects":
+        return directory.index()
+    if action == "project_members":
+        return directory.members()
+    if action in {"project_create", "project_rename"}:
+        return directory.name(req, action == "project_create")
+    if action == "project_move":
+        return directory.move(req)
+    raise ValueError("unknown project action")

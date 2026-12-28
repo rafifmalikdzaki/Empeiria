@@ -18,6 +18,15 @@ def main():
         sub.add_argument("--agent", required=True)
         sub.add_argument("--run", required=True)
     commands.add_parser("request", help="workbench request on stdin")
+    commands.add_parser("projects", help="list local projects and their identifiers")
+    commands.add_parser("project_members", help="list session assignments")
+    commands.add_parser("project_create").add_argument("name")
+    move = commands.add_parser(
+        "project_move", help="move sessions or restore auto grouping"
+    )
+    move.add_argument("project")
+    move.add_argument("version", type=int)
+    move.add_argument("sessions", nargs="+")
     sandbox = commands.add_parser(
         "sandbox", help="list exercises or run a sandbox check"
     )
