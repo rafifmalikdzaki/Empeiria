@@ -220,6 +220,7 @@ class TransferReport(PrivateHome):
         self.assertFalse(self.file.exists())
 
     def test_inconsistent_or_unfinished_receipts_never_expose_scores(self):
+        rejected = self.fixture["rejected"]["full"][0]
         for path, value in [
             ("verified_sample_count", 1295),
             ("attempts", 1079),
@@ -238,12 +239,17 @@ class TransferReport(PrivateHome):
             ("overall.baseline.success", 0.99),
             ("overall.full.breakages", 250),
             ("overall.full.vs_baseline.interval", [0.9, -0.8]),
+            ("overall.baseline.vs_baseline.interval", [0, 1 / 216]),
+            ("by_worker.B.full.vs_baseline.interval", [0, 0.001]),
             ("overall.full_vs_reported.estimate", -0.7),
             ("by_worker.B.evidence_free.seconds", -1),
             ("by_worker.C.full.output", 512 * 72 + 1),
             ("by_worker.B.reported.recurrences_per_100", 20.3),
             ("overall.reported.extra", "secret key"),
             ("rejected.reported", [{"check": "stale", "reason": 1}]),
+            ("rejected.reported", []),
+            ("rejected.full", [rejected, rejected]),
+            ("rejected.extra_sampling", [rejected]),
         ]:
             with self.subTest(path=path):
                 result = copy.deepcopy(self.fixture)
@@ -256,6 +262,17 @@ class TransferReport(PrivateHome):
                     self.report(result),
                     {"complete": False, "attempts": 0, "status": "inconsistent"},
                 )
+
+    def test_invalid_attempts_cannot_contribute_a_selected_patch_to_repeat_counts(self):
+        result = copy.deepcopy(self.fixture)
+        # Give one invalid attempt a recurrence, preserving the worker sums.
+        row = result["by_worker"]["C"]["reported"]
+        overall = result["overall"]["reported"]
+        invalid = row["n"] - round(row["recurrences_per_100"] * row["n"] / 100) + 1
+        row["invalid"] = overall["invalid"] = invalid
+        self.assertEqual(self.report(result)["status"], "inconsistent")
+        row["invalid"] = overall["invalid"] = invalid - 1
+        self.assertTrue(self.report(result)["complete"])
 
     def test_unreadable_and_conflicting_completion_keep_other_studies_available(self):
         self.file.write_text("{")

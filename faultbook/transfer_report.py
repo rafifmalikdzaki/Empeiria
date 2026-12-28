@@ -41,12 +41,16 @@ def _equal(a, b):
     _require(math.isclose(a, b, rel_tol=1e-10, abs_tol=1e-12))
 
 
-def _paired(result, difference):
+def _paired(result, difference, n):
     _require(set(result) == {"estimate", "interval"})
     _equal(_number(result["estimate"], -1, 1), difference)
+    _require(isinstance(result["interval"], list))
     low, high = result["interval"]
     _number(low, -1, 1)
     _number(high, low, 1)
+    # Each draw resamples twelve equal-sized projects, without interpolation.
+    for limit in (low, high):
+        _equal(limit * n, round(limit * n))
 
 
 def _scores(scores, n):
@@ -68,10 +72,14 @@ def _scores(scores, n):
         _number(row["seconds"], 0, n * 90)
         repeats = _number(row["recurrences_per_100"], 0, 100) * n / 100
         _equal(repeats, round(repeats))
-        _paired(row["vs_baseline"], (passed - base) / n)
+        _require(round(repeats) <= n - invalid)
+        _paired(row["vs_baseline"], (passed - base) / n, n)
+        if arm == "baseline":
+            _require(row["vs_baseline"]["interval"] == [0, 0])
     _paired(
         scores["full_vs_reported"],
         (scores["full"]["passed"] - scores["reported"]["passed"]) / n,
+        n,
     )
 
 
@@ -99,8 +107,10 @@ def _checked(doc):
     _paired(
         doc["primary"],
         workers["C"]["full"]["success"] - workers["C"]["reported"]["success"],
+        72,
     )
     _require(set(doc["rejected"]) == set(ARMS))
+    rejected = {}
     for arm in ARMS:
         for key in TOTALS:
             _equal(
@@ -112,10 +122,15 @@ def _checked(doc):
         )
         changes = doc["rejected"][arm]
         _require(isinstance(changes, list) and len(changes) <= 3)
+        _require(not changes or arm in ("reported", "full"))
         for change in changes:
             _require(set(change) == {"check", "reason"})
             _require(change["check"] in ("failed", "stale", "weakened"))
             _require(change["reason"] == "fewer than three distinct task variants")
+        rejected[arm] = {change["check"] for change in changes}
+        _require(len(rejected[arm]) == len(changes))
+    # Every reported example also counts toward the full ledger's threshold.
+    _require(rejected["full"] <= rejected["reported"])
     _count(
         doc["estimated_timeouts"],
         sum(overall[arm]["timeouts"] for arm in ARMS)
