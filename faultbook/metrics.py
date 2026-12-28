@@ -58,6 +58,11 @@ def _aggregate(items):
             calls.append(item)
     out = {}
     partial = []
+    # A final input counter can include work missing from the step reports.
+    # Preserve recorded cache amounts, but don't divide unlike populations.
+    unmatched_input = "input_tokens" in totals and totals["input_tokens"] != sum(
+        item.get("input_tokens", 0) for item in calls
+    )
     for key in _FIELDS:
         if key in totals:
             out[key] = totals[key]
@@ -67,8 +72,13 @@ def _aggregate(items):
             n = math.fsum(values) if key == "cost_usd" else sum(values)
             if _number(n):
                 out[key] = n
-                if len(values) != len(calls) or any(
-                    key in item.get("partial", ()) for item in calls
+                if (
+                    len(values) != len(calls)
+                    or any(key in item.get("partial", ()) for item in calls)
+                    or (
+                        unmatched_input
+                        and key in ("cache_read_tokens", "cache_write_tokens")
+                    )
                 ):
                     partial.append(key)
     _check_cache(out)

@@ -160,6 +160,20 @@ class Metrics(PrivateHome):
         self.assertEqual(v["events"][-1]["usage"]["scope"], "total")
         self.assertIsNone(v["events"][0]["time"])
 
+    def test_final_input_can_have_broader_coverage_than_cache_details(self):
+        for total, partial in ((100, False), (225, True)):
+            with self.subTest(total=total):
+                v = imported(
+                    ndjson(
+                        header(),
+                        trajectory(final_metrics={"total_input_tokens": total}),
+                        step(1, metrics={"input_tokens": 100, "cache_read_tokens": 80}),
+                    )
+                )
+                self.assertEqual(v["usage"]["input_tokens"], total)
+                self.assertEqual(v["usage"]["cache_read_tokens"], 80)
+                self.assertEqual("cache_read_tokens" in v["usage"]["partial"], partial)
+
     def test_atif_stream_replaces_snapshot_fields_by_response_and_action(self):
         v = imported(
             ndjson(
