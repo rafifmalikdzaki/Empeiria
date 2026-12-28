@@ -19,7 +19,13 @@ export function IconButton({
   ...props
 }: { title: string; icon: LucideIcon } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button className={"icon-button " + className} title={title} aria-label={title} {...props}>
+    <button
+      type="button"
+      className={"icon-button " + className}
+      title={title}
+      aria-label={title}
+      {...props}
+    >
       <Icon size={17} />
     </button>
   )
@@ -128,7 +134,20 @@ export function Modal({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="veil" />
-        <Dialog.Content className={"modal " + (wide ? "wide" : "")} aria-describedby={undefined}>
+        <Dialog.Content
+          className={"modal " + (wide ? "wide" : "")}
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            const input =
+              e.target instanceof HTMLElement
+                ? e.target.querySelector<HTMLElement>("[data-initial-focus]")
+                : null
+            if (input) {
+              e.preventDefault()
+              input.focus()
+            }
+          }}
+        >
           <div className="flexline">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close className="icon-button" aria-label="Close">

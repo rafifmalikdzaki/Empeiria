@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
   Activity,
+  ArrowLeft,
   BookOpen,
   BookmarkCheck,
   Box,
@@ -11,6 +12,7 @@ import {
   FileJson,
   FlaskConical,
   FolderOpen,
+  Folders,
   GraduationCap,
   HardDrive,
   Import,
@@ -47,15 +49,21 @@ import {
 } from "./api"
 import { CopyButton, Empty, IconButton, Modal, Pages, State, useAction } from "./ui"
 import { Timeline } from "./timeline"
-import { Tools } from "./tools"
 import { Directory, Sandbox, SandboxPrivacy } from "./sandbox"
 import { useSandbox } from "./use-sandbox"
+import { useProjects } from "./projects/use-projects"
+import { ProjectDirectory } from "./projects/directory"
 import logo from "../app-icon.svg"
 import "./fonts/font.css"
 import "./style.css"
 import "./workspace.css"
+import "./projects/projects.css"
+
+const Projects = React.lazy(async () => ({ default: (await import("./projects/workspace")).Projects }))
+const Tools = React.lazy(async () => ({ default: (await import("./tools")).Tools }))
 
 const links: { name: Page; icon: typeof Activity }[] = [
+  { name: "Projects", icon: Folders },
   { name: "Sessions", icon: Layers3 },
   { name: "Fault ledger", icon: BookOpen },
   { name: "Reviews", icon: BookmarkCheck },
@@ -69,6 +77,11 @@ function App() {
   const [page, setPage] = useState<Page>(() => {
     if ("__EMPEIRIA_SANDBOX__" in window && window.__EMPEIRIA_SANDBOX__ === true) return "Sandbox"
     if ("__EMPEIRIA_STUDIES__" in window && window.__EMPEIRIA_STUDIES__ === true) return "Studies"
+    if (
+      ("__EMPEIRIA_PROJECTS__" in window && window.__EMPEIRIA_PROJECTS__ === true) ||
+      (import.meta.env.DEV && new URLSearchParams(window.location.search).has("projects"))
+    )
+      return "Projects"
     return "Sessions"
   })
   const [scope, setScope] = useState<Scope>("personal")
@@ -83,7 +96,8 @@ function App() {
   const [notice, setNotice] = useState("")
   const [who, setWho] = useState(() => localStorage.getItem("reviewer") || "reader")
   const [alias, setAlias] = useState(who)
-  const showRecent = page !== "Sandbox" && page !== "Studies"
+  const onProjects = page === "Projects"
+  const showRecent = page !== "Sandbox" && page !== "Studies" && !onProjects
   const list = useRequest<List>(
     showRecent || modal === "sessions" ? { op: "list", scope } : null,
     revision,
@@ -99,6 +113,7 @@ function App() {
   )
   const onSessions = page === "Sessions"
   const sandbox = useSandbox(page === "Sandbox", revision, refresh)
+  const projects = useProjects(onProjects, revision)
   const { pending, perform } = useAction(setNotice)
   const input = useRef<HTMLInputElement>(null)
 
@@ -140,13 +155,15 @@ function App() {
     function handle(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
-        showSessions()
+        if (document.querySelector('[role="dialog"]')) return
+        if (onProjects) projects.show("choose")
+        else showSessions()
       }
       if (e.key === "Escape") setExpanded(false)
     }
     addEventListener("keydown", handle)
     return () => removeEventListener("keydown", handle)
-  }, [])
+  }, [onProjects, projects.show])
 
   async function importFile(file: File) {
     if (file.size > 8 * 1024 * 1024)
@@ -177,7 +194,7 @@ function App() {
       <nav aria-label="Workspace">
         {links.map(({ name, icon: Icon }, i) => (
           <React.Fragment key={name}>
-            {i === 3 && <div className="nav-break" />}
+            {i === 4 && <div className="nav-break" />}
             <button
               aria-current={page === name ? "page" : undefined}
               className="nav-item"
@@ -189,7 +206,9 @@ function App() {
           </React.Fragment>
         ))}
       </nav>
-      {page === "Sandbox" ? (
+      {onProjects ? (
+        <ProjectDirectory model={projects} close={() => setExpanded(false)} />
+      ) : page === "Sandbox" ? (
         <Directory
           model={sandbox}
           pick={(id) => {
@@ -283,17 +302,27 @@ function App() {
             className="desk"
             onClick={() => setCollapsed((v) => !v)}
           />
-          <div className="crumbs">
-            <button onClick={onSessions ? showSessions : () => navigate("Sessions")}>
-              {onSessions ? "Sessions" : "Faultbook"}
+          <div className={"crumbs" + (onProjects ? " pj-crumbs" : "")}>
+            <button
+              onClick={
+                onProjects
+                  ? () => projects.show("choose")
+                  : onSessions
+                    ? showSessions
+                    : () => navigate("Sessions")
+              }
+            >
+              {onProjects ? "Projects" : onSessions ? "Sessions" : "Faultbook"}
             </button>
             <ChevronRight size={14} />
             <span className="strong">
-              {onSessions
-                ? effective === "example"
-                  ? "Inventory import"
-                  : (ref?.agent ?? locations[scope])
-                : page}
+              {onProjects
+                ? projects.panel.tab
+                : onSessions
+                  ? effective === "example"
+                    ? "Inventory import"
+                    : (ref?.agent ?? locations[scope])
+                  : page}
             </span>
             {onSessions && ref && effective !== "example" && (
               <>
@@ -319,7 +348,17 @@ function App() {
                 }}
               />
             )}
-            {page === "Sandbox" ? (
+            {onProjects ? (
+              <button className="btn" aria-label="New project" onClick={() => projects.show("create")}>
+                <Plus size={15} />
+                New project
+              </button>
+            ) : onSessions && projects.back ? (
+              <button className="btn" aria-label="Back to project" onClick={() => navigate("Projects")}>
+                <ArrowLeft size={14} />
+                Back to project
+              </button>
+            ) : page === "Sandbox" ? (
               <SandboxPrivacy model={sandbox} />
             ) : (
               showRecent && (
@@ -354,10 +393,16 @@ function App() {
               </Empty>
             )}
           </div>
+        ) : onProjects ? (
+          <React.Suspense fallback={<State busy={true} />}>
+            <Projects model={projects} shell={shell} />
+          </React.Suspense>
         ) : page === "Sandbox" ? (
           <Sandbox model={sandbox} shell={shell} />
         ) : (
-          <Tools key={page + ":" + who + ":" + scope} page={page} shell={shell} />
+          <React.Suspense fallback={<State busy={true} />}>
+            <Tools key={page + ":" + who + ":" + scope} page={page} shell={shell} />
+          </React.Suspense>
         )}
       </main>
       {modal === "sessions" && (

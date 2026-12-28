@@ -79,7 +79,7 @@ export async function api<T>(payload: Request): Promise<T> {
   throw new Error("Open Empeiria on your desktop to read local sessions.")
 }
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
-export function useRequest<T>(payload: Request | null, revision = 0) {
+export function useRequest<T>(payload: Request | null, revision: number | string = 0) {
   const [value, setValue] = useState<{ key: string; data: T } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
@@ -119,7 +119,7 @@ export const pct = (v: number | null) =>
   v == null ? "—" : (100 * v).toFixed(1).replace(/\.0$/, "") + "%"
 export const shorten = (id: string) => (id.length > 12 ? id.slice(0, 8) : id)
 export type Page =
-  "Sessions" | "Reviews" | "Fault ledger" | "Practice" | "Studies" | "Harness" | "Sandbox"
+  "Projects" | "Sessions" | "Reviews" | "Fault ledger" | "Practice" | "Studies" | "Harness" | "Sandbox"
 export type Destination = string | { panel: "chat" }
 export type Anchor = { target: Destination; seq: number }
 export type Shell = {
